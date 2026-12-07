@@ -1,0 +1,2 @@
+#!/bin/sh
+toolchain_tool=objdump exec "$(dirname "$0")/mips-linux-gnu-gcc" "$@"

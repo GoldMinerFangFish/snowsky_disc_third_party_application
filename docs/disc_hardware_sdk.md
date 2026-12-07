@@ -44,10 +44,12 @@ DAC 设备为 `/dev/cs43131` 与 `/dev/cs43131c`。`ioctl` 的类型为 `'M'`，
 本 SDK 直接提供预编译的 `libdisc_hw.so.1` 与 `disc_hw.h`，应用无需构建本库：
 
 ```sh
-mips-linux-gnu-gcc app.c -Iinclude -Llib -ldisc_hw
+toolchain/bin/mips-linux-gnu-gcc app.c -Iinclude -Llib -ldisc_hw
 ```
 
 发布应用时把 `libdisc_hw.so.1` 放在可执行文件同目录，链接时加 `-Wl,-rpath,'$ORIGIN'`。DISC 固件已把该库安装到 `/usr/lib`。
+
+`toolchain/` 是 Linux x86_64 二进制，Windows 原生环境无法执行，请在 WSL2 里跑上面这条命令，具体步骤见 README 的「Windows 用户」一节。
 
 自管应用在 `app.json` 中声明 `"audio_mode": "self"`。安装时启动器保存该模式。应用取得前台硬件后可使用以下调用顺序，木鱼使用同一套接口管理 DAC 和音量。
 
@@ -123,13 +125,15 @@ int run_audio(void)
 - `include/`、`lib/`：SDK 头文件与 `libdisc_hw.so.1`，应用直接链接，无需构建本库。
 - `apps/wooden_fish/`：可直接装到 TF 卡的成品包。
 - `examples/wooden_fish/`：示例源码与 Makefile，可在包内直接编译。
+- `toolchain/`：随包的 MIPS 交叉工具链，解压即用，Makefile 会自动找到它。
 - `third_party/lvgl/`：LVGL 8.4 的头文件、预编译库与源码，可用 `make` 重建。
-- `third_party/`：示例构建所需的 FreeType、lv_drivers、tinyalsa 与解码库头文件。
+- `third_party/freetype/`：FreeType 2.10.2 的头文件、静态库与源码，可用 `make` 重建。
+- `third_party/`：示例构建所需的 lv_drivers、tinyalsa 与解码库头文件。
 - `docs/`：本文件与示例说明。
 
-各组件许可见 `third_party` 下各目录的 LICENSE、NOTICE 文件。FreeType 按 FTL 使用，`libdisc_hw.so.1` 为二进制交付。
+各组件许可见 `third_party` 下各目录的 LICENSE、NOTICE 文件，`toolchain/` 内的 GCC、binutils 与 glibc 按各自 GPL/LGPL 条款分发。FreeType 按 FTL 使用，`libdisc_hw.so.1` 为二进制交付。
 
-工具链不随包提供，由用户自备并与固件一致：目标 `mips-linux-gnu`、GCC 7.2、glibc 2.29，示例使用该组合验证。依赖路径均可覆盖：
+工具链随包提供在 `toolchain/`，解压即用，目标为 MIPS32 rel2、小端、硬浮点。要换成自己的工具链，或调整依赖路径，同样在命令行覆盖：
 
 ```sh
 make -C examples/wooden_fish package \

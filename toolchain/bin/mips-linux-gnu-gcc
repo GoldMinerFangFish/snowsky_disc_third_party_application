@@ -1,0 +1,29 @@
+#!/bin/sh
+#
+# 内嵌 MIPS 交叉工具链的统一入口。
+# 按调用名分派到 usr/bin 下真正的工具，并补齐 gcc 需要的 -B、--sysroot
+# 以及宿主动态库搜索路径，整个 toolchain/ 目录因此可以整体搬迁。
+#
+set -e
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# 同目录下的其它工具用 toolchain_tool 指明自己是哪一个，
+# 这样不必依赖软链接，压缩包在各种解压工具下都不会失效。
+name=${toolchain_tool:-${0##*/}}
+target=mipsel-linux-gnu-${name#mips-linux-gnu-}
+
+LD_LIBRARY_PATH="$root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
+
+# 目标平台固定为 MIPS32 rel2、小端、硬浮点、64 位 FPU，
+# 与设备固件和预编译库保持一致，调用方不必再重复这些参数。
+if [ "$target" = mipsel-linux-gnu-gcc ]; then
+    exec "$root/usr/bin/mipsel-linux-gnu-gcc-8" \
+        -B"$root/usr/lib/gcc-cross/mipsel-linux-gnu/8/" \
+        -B"$root/usr/bin/" \
+        --sysroot="$root" \
+        -EL -march=mips32r2 -mhard-float -mfp64 \
+        "$@"
+fi
+
+exec "$root/usr/bin/$target" "$@"

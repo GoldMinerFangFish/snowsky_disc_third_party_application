@@ -1,0 +1,2 @@
+#!/bin/sh
+toolchain_tool=strip exec "$(dirname "$0")/mips-linux-gnu-gcc" "$@"

@@ -1,0 +1,2 @@
+#!/bin/sh
+toolchain_tool=ld exec "$(dirname "$0")/mips-linux-gnu-gcc" "$@"

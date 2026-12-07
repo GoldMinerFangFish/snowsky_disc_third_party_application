@@ -1,0 +1,2 @@
+#!/bin/sh
+toolchain_tool=ar exec "$(dirname "$0")/mips-linux-gnu-gcc" "$@"

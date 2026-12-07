@@ -1,7 +1,17 @@
+ifeq ($(OS),Windows_NT)
+$(error 工具链是 Linux 二进制，Windows 下请改用 WSL 编译，详见 README 的 Windows 用户一节)
+endif
+
 SDK_ROOT := ../..
 THIRD_PARTY := $(SDK_ROOT)/third_party
 
+# SDK 自带的工具链优先，缺失时回落到 PATH 里的同名前缀
+TOOLCHAIN := $(SDK_ROOT)/toolchain/bin/mips-linux-gnu-
+ifeq ($(wildcard $(TOOLCHAIN)gcc),)
 CROSS_COMPILE ?= mips-linux-gnu-
+else
+CROSS_COMPILE ?= $(TOOLCHAIN)
+endif
 CC := $(CROSS_COMPILE)gcc
 
 LVGL ?= $(THIRD_PARTY)/lvgl
@@ -20,6 +30,10 @@ CPPFLAGS += -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 CPPFLAGS += -DMAKE_SCREEN_RESOLUTION=2 -DMAKE_FBIO_WAITFORVSYNC -DLV_MAKE_BY_MIPS
 CFLAGS += -O2 -Wall -Wextra -Werror -pthread -MMD -MP
 LDLIBS += -pthread -lm -ldl
+
+# 固件用的动态加载器是 nan2008 版，产物与原厂一样保持非 PIE
+DYNAMIC_LINKER ?= /lib/ld-linux-mipsn8.so.1
+LDFLAGS += -no-pie -Wl,--dynamic-linker=$(DYNAMIC_LINKER)
 
 TARGET := build/wooden_fish
 PACKAGE_DIR := build/tfcard/apps/wooden_fish

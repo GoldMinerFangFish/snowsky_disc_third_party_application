@@ -17,11 +17,11 @@
 在 SDK 的 `examples/wooden_fish` 目录运行，依赖已放在 `third_party`。
 
 ```sh
-make -C examples/wooden_fish package CROSS_COMPILE=/path/to/mips-linux-gnu-
+make -C examples/wooden_fish package
 file examples/wooden_fish/build/wooden_fish
 ```
 
-构建使用与固件一致的 MIPS 工具链（GCC 7.2 + glibc 2.29，目标 `mips-linux-gnu`），工具链不随包提供，需自行准备并通过 `CROSS_COMPILE` 指向前缀。`third_party` 提供配套的 LVGL 8.4、FreeType 静态库、tinyalsa 与解码库头文件，`lib` 提供 `libdisc_hw.so.1`。Makefile 支持覆盖 `CROSS_COMPILE`、`LVGL`、`FREETYPE`、`LV_DRIVERS`、`TINYALSA`、`DISC_HW`、`FIIO_DECODER`。部署时复制 `build/tfcard/apps/wooden_fish/` 整个目录。
+构建直接用 SDK 自带的 `toolchain/`，不需要另装交叉编译器。产物为 MIPS32 rel2、小端、硬浮点，保持非 PIE 并使用固件的 nan2008 加载器。要换成自己的工具链，传 `CROSS_COMPILE` 指向前缀即可。Windows 下请在 WSL2 里执行，见 README 的「Windows 用户」一节。`third_party` 提供配套的 LVGL 8.4、FreeType 2.10.2、tinyalsa 与解码库，`lib` 提供 `libdisc_hw.so.1`。Makefile 支持覆盖 `CROSS_COMPILE`、`LVGL`、`FREETYPE`、`LV_DRIVERS`、`TINYALSA`、`DISC_HW`、`FIIO_DECODER`。部署时复制 `build/tfcard/apps/wooden_fish/` 整个目录。
 
 把生成的 `examples/wooden_fish/build/wooden_fish` 复制到 TF 卡。以下命令在 DISC 的开发串口执行，将路径替换成 TF 卡的实际挂载点。用 `mount` 确认挂载允许执行，并确认文件具有执行权限。TF 卡以 `noexec` 挂载时，可将程序复制到设备上允许执行的目录进行单独调试。
 
