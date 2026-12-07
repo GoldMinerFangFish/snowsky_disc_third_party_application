@@ -1,0 +1,7 @@
+{
+    "schema_version": 1,
+    "name": "敲木鱼",
+    "icon": "icon.png",
+    "executable": "wooden_fish",
+    "audio_mode": "self"
+}

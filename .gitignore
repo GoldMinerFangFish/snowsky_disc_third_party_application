@@ -1,55 +1,27 @@
-# Prerequisites
-*.d
+# 注意：本仓库刻意提交预编译产物（SDK 的硬件库、第三方静态库、装卡用的 app 包
+# 都以二进制形式分发），因此这里不要出现 *.so / *.a / *.out 之类的规则，
+# 否则 lib/ 和 third_party/*/lib/ 会被整体忽略掉。
 
-# Object files
+# 编译中间文件
+*.d
 *.o
 *.ko
 *.obj
 *.elf
-
-# Linker output
+*.gch
+*.pch
 *.ilk
 *.map
 *.exp
 
-# Precompiled Headers
-*.gch
-*.pch
+# 构建输出目录
+build/
+out/
 
-# Libraries
-*.lib
-*.a
-*.la
-*.lo
-
-# Shared objects (inc. Windows DLLs)
-*.dll
-*.so
-*.so.*
-*.dylib
-
-# Executables
-*.exe
-*.out
-*.app
-*.i*86
-*.x86_64
-*.hex
-
-# Debug files
-*.dSYM/
-*.su
-*.idb
-*.pdb
-
-# Kernel Module Compile Results
-*.mod*
-*.cmd
-.tmp_versions/
-modules.order
-Module.symvers
-Mkfile.old
-dkms.conf
-
-# debug information files
-*.dwo
+# 编辑器与系统垃圾
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
