@@ -12,9 +12,11 @@
 
 `examples/wooden_fish` 面向 SNOWSKY DISC。`wooden_fish` 在一个独立进程中运行。主线程运行 LVGL 并处理触摸，音频线程用 tinyalsa 播放进程内生成的短音效。点击 `Knock` 后计数加一，点击 `Exit` 后退出。退出时计数清零。
 
+应用先显示界面，再在后台初始化 DAC 和 PCM。显示 `Starting audio...` 时敲击只计数，曲目播放和音量调节暂不可用。音频就绪后即可出声。
+
 ### 构建与 TF 卡试跑
 
-在 SDK 的 `examples/wooden_fish` 目录运行，依赖已放在 `third_party`。
+在 SDK 根目录运行。依赖已放在 `third_party`。
 
 ```sh
 make -C examples/wooden_fish package
@@ -23,7 +25,7 @@ file examples/wooden_fish/build/wooden_fish
 
 构建直接用 SDK 自带的 `toolchain/`，不需要另装交叉编译器。产物为 MIPS32 rel2、小端、硬浮点，保持非 PIE 并使用固件的 nan2008 加载器。要换成自己的工具链，传 `CROSS_COMPILE` 指向前缀即可。Windows 下请在 WSL2 里执行，见 README 的「Windows 用户」一节。`third_party` 提供配套的 LVGL 8.4、FreeType 2.10.2、tinyalsa 与解码库，`lib` 提供 `libdisc_hw.so.1`。Makefile 支持覆盖 `CROSS_COMPILE`、`LVGL`、`FREETYPE`、`LV_DRIVERS`、`TINYALSA`、`DISC_HW`、`FIIO_DECODER`。部署时复制 `build/tfcard/apps/wooden_fish/` 整个目录。
 
-把生成的 `examples/wooden_fish/build/wooden_fish` 复制到 TF 卡。以下命令在 DISC 的开发串口执行，将路径替换成 TF 卡的实际挂载点。用 `mount` 确认挂载允许执行，并确认文件具有执行权限。TF 卡以 `noexec` 挂载时，可将程序复制到设备上允许执行的目录进行单独调试。
+将成品包的 `wooden_fish` 目录整个复制到 TF 卡。以下命令在 DISC 的开发串口执行，先进入 TF 卡上的应用目录。用 `mount` 确认挂载允许执行，并确认文件具有执行权限。TF 卡以 `noexec` 挂载时，可将应用目录复制到设备上允许执行的位置进行单独调试。
 
 ```sh
 cd /实际的TF卡挂载点

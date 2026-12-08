@@ -13,7 +13,9 @@
 #include <limits.h>
 #include <linux/fb.h>
 #include <linux/input.h>
+#include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,6 +59,13 @@ typedef struct {
     lv_obj_t *plus;
 } percent_control;
 
+typedef struct {
+    pthread_t thread;
+    atomic_bool finished;
+    unsigned int initial_volume;
+    disc_hw_audio *session;
+} audio_startup;
+
 static volatile sig_atomic_t exiting;
 static bool audio_enabled = true;
 static bool audio_error;
@@ -73,6 +82,7 @@ static lv_obj_t *volume_popup_value;
 static lv_obj_t *volume_popup_bar;
 static uint32_t volume_popup_at;
 static lv_obj_t *key_test_title;
+static lv_obj_t *music_button;
 static lv_obj_t *music_screen;
 static lv_obj_t *music_list;
 static lv_obj_t *music_path_label;
@@ -98,7 +108,7 @@ static void exit_clicked(lv_event_t *event)
     exiting = 1;
 }
 
-static int set_volume(unsigned int percent)
+static int apply_volume(disc_hw_audio *session, unsigned int percent)
 {
     static const unsigned int attenuation_by_step[] = {
         255, 92, 88, 84, 80, 76, 72, 54, 36, 18, 0,
@@ -106,11 +116,49 @@ static int set_volume(unsigned int percent)
     unsigned int attenuation = attenuation_by_step[percent / SETTING_STEP];
     // 敲击音效和曲目共用同一个 DAC 会话，也共用这一份衰减值。
     music_set_attenuation(attenuation);
-    return disc_hw_audio_set_attenuation(audio_session, attenuation, attenuation);
+    return disc_hw_audio_set_attenuation(session, attenuation, attenuation);
+}
+
+static int set_volume(unsigned int percent)
+{
+    return apply_volume(audio_session, percent);
 }
 
 static percent_control volume = {.percent = 60, .apply = set_volume};
 static percent_control brightness = {.minimum = MIN_BRIGHTNESS, .apply = disc_hw_backlight_set};
+
+static disc_hw_audio *open_knock_audio(unsigned int initial_volume)
+{
+    disc_hw_audio *session = NULL;
+    int result = disc_hw_audio_open(&session, KNOCK_RATE);
+    if (result != 0) {
+        fprintf(stderr, "Cannot initialize DISC audio: %s\n", strerror(-result));
+        return NULL;
+    }
+    if (knock_audio_open(DISC_HW_PCM_CARD, DISC_HW_PCM_DEVICE) < 0) {
+        disc_hw_audio_close(session);
+        return NULL;
+    }
+    result = apply_volume(session, initial_volume);
+    if (result != 0)
+        fprintf(stderr, "Cannot set initial volume: %s\n", strerror(-result));
+    return session;
+}
+
+static void *start_audio_worker(void *argument)
+{
+    audio_startup *startup = argument;
+    startup->session = open_knock_audio(startup->initial_volume);
+    atomic_store(&startup->finished, true);
+    return NULL;
+}
+
+static void finish_audio_startup(audio_startup *startup)
+{
+    pthread_join(startup->thread, NULL);
+    audio_session = startup->session;
+    knock_ready = audio_session != NULL;
+}
 
 static void knock_clicked(lv_event_t *event)
 {
@@ -256,7 +304,7 @@ static void close_keys(void)
 
 static void adjust_volume(int step)
 {
-    if (!audio_enabled)
+    if (!audio_session)
         return;
 
     int next = (int)volume.percent + step * SETTING_STEP;
@@ -333,7 +381,7 @@ static void settings_back(lv_event_t *event)
 static void settings_open(lv_event_t *event)
 {
     (void)event;
-    refresh_percent_control(&volume, audio_enabled);
+    refresh_percent_control(&volume, audio_session != NULL);
     int result = disc_hw_backlight_get(&brightness.percent);
     if (result != 0)
         fprintf(stderr, "Cannot get brightness: %s\n", strerror(-result));
@@ -383,8 +431,8 @@ static void music_entry_clicked(lv_event_t *event)
         music_page = 0;
         render_music_directory();
     } else if (S_ISREG(entry.st_mode) && track_name(name)) {
-        if (!audio_enabled) {
-            lv_label_set_text(music_status_label, "Audio disabled");
+        if (!audio_session) {
+            lv_label_set_text(music_status_label, audio_enabled ? "Audio error" : "Audio disabled");
             return;
         }
         int result = music_play(audio_session, path);
@@ -489,7 +537,7 @@ static void music_stop_clicked(lv_event_t *event)
 static void music_back(lv_event_t *event)
 {
     music_stop_clicked(event);
-    if (audio_enabled) {
+    if (audio_session) {
         knock_ready = disc_hw_audio_set_rate(audio_session, KNOCK_RATE) == 0 &&
                       knock_audio_open(DISC_HW_PCM_CARD, DISC_HW_PCM_DEVICE) == 0;
         audio_error = !knock_ready;
@@ -606,7 +654,7 @@ static void make_page(void)
     style_screen(screen);
 
     status_label = lv_label_create(screen);
-    lv_label_set_text(status_label, audio_enabled ? "Wooden Fish" : "Wooden Fish (muted)");
+    lv_label_set_text(status_label, audio_enabled ? "Starting audio..." : "Wooden Fish (muted)");
     lv_obj_set_style_text_font(status_label, &lv_font_montserrat_20, 0);
     lv_obj_align(status_label, LV_ALIGN_TOP_MID, 0, 36);
 
@@ -632,8 +680,10 @@ static void make_page(void)
     lv_obj_align(settings, LV_ALIGN_BOTTOM_MID, 84, -36);
     lv_obj_t *exit_button = make_button(screen, "Exit", 64, exit_clicked, NULL);
     lv_obj_align(exit_button, LV_ALIGN_BOTTOM_MID, -84, -36);
-    lv_obj_t *music = make_button(screen, "Music", 86, music_open, NULL);
-    lv_obj_align(music, LV_ALIGN_BOTTOM_MID, 0, -36);
+    music_button = make_button(screen, "Music", 86, music_open, NULL);
+    lv_obj_align(music_button, LV_ALIGN_BOTTOM_MID, 0, -36);
+    if (audio_enabled)
+        lv_obj_add_state(music_button, LV_STATE_DISABLED);
     make_settings();
     make_music_screen();
     make_volume_popup();
@@ -679,6 +729,8 @@ static uint32_t monotonic_ms(void)
 static int run_ui(const char *touch_path)
 {
     int result = -1;
+    audio_startup startup = {.initial_volume = volume.percent};
+    bool audio_starting = false;
     struct fb_var_screeninfo original;
     int framebuffer = open("/dev/fb0", O_RDWR | O_CLOEXEC);
     if (framebuffer < 0) {
@@ -730,6 +782,17 @@ static int run_ui(const char *touch_path)
         goto cleanup;
 
     make_page();
+    lv_refr_now(NULL);
+    if (audio_enabled && !exiting && fbdev_is_ready()) {
+        int error = pthread_create(&startup.thread, NULL, start_audio_worker, &startup);
+        if (error == 0) {
+            audio_starting = true;
+        } else {
+            fprintf(stderr, "Cannot start audio worker: %s\n", strerror(error));
+            lv_label_set_text(status_label, "Audio error");
+            lv_obj_clear_state(music_button, LV_STATE_DISABLED);
+        }
+    }
     key_fd = disc_hw_keys_open();
     lv_label_set_text(key_test_title, key_fd >= 0 ? "Key test" : "Keys unavailable");
     uint32_t previous = monotonic_ms();
@@ -737,6 +800,14 @@ static int run_ui(const char *touch_path)
         uint32_t now = monotonic_ms();
         lv_tick_inc(now - previous);
         previous = now;
+        if (audio_starting && atomic_load(&startup.finished)) {
+            finish_audio_startup(&startup);
+            audio_starting = false;
+            lv_label_set_text(status_label, knock_ready ? "Wooden Fish" : "Audio error");
+            lv_obj_clear_state(music_button, LV_STATE_DISABLED);
+            if (lv_scr_act() == settings_screen)
+                refresh_percent_control(&volume, knock_ready);
+        }
         update_keys();
         update_volume_popup();
         if (lv_scr_act() == music_screen)
@@ -747,6 +818,8 @@ static int run_ui(const char *touch_path)
     result = fbdev_is_ready() ? 0 : -1;
 
 cleanup:
+    if (audio_starting)
+        finish_audio_startup(&startup);
     close_keys();
     if (music_screen) {
         if (lv_scr_act() == music_screen)
@@ -847,21 +920,12 @@ int main(int argc, char **argv)
             fprintf(stderr, "DISC audio requires hw:%d,%d\n", DISC_HW_PCM_CARD, DISC_HW_PCM_DEVICE);
             return EXIT_FAILURE;
         }
-        int result = disc_hw_audio_open(&audio_session, KNOCK_RATE);
-        if (result != 0) {
-            fprintf(stderr, "Cannot initialize DISC audio: %s\n", strerror(-result));
+    }
+    if (audio_test) {
+        audio_session = open_knock_audio(volume.percent);
+        if (!audio_session)
             return EXIT_FAILURE;
-        }
-        if (knock_audio_open(card, device) < 0) {
-            disc_hw_audio_close(audio_session);
-            return EXIT_FAILURE;
-        }
         knock_ready = true;
-
-        // 启动时就把默认音量写进 DAC，敲击和曲目从第一次出声起用同一份音量。
-        int volume_result = set_volume(volume.percent);
-        if (volume_result != 0)
-            fprintf(stderr, "Cannot set initial volume: %s\n", strerror(-volume_result));
     }
     int result = audio_test ? knock_audio_test() : run_ui(touch_path);
     music_stop();
