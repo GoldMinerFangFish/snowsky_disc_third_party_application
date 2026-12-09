@@ -1,5 +1,7 @@
 # SNOWSKY DISC 硬件 SDK
 
+[English](disc_hardware_sdk.en.md) | 中文
+
 第三方应用可链接 `libdisc_hw.so.1`，也可依据本文直接访问设备。固件负责交接前台进程，应用负责播放内容、界面和按键行为。首版面向使用双 CS43131 的 SNOWSKY DISC，其他机型需各自验证。
 
 ## 交付与实施顺序

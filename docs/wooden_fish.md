@@ -1,5 +1,7 @@
 # 敲木鱼示例与第三方播放接入
 
+[English](wooden_fish.en.md) | 中文
+
 ## 第三方播放接入
 
 - TF 卡本地播放沿用 `"audio_mode": "self"`。应用调用飞傲解码库读取曲目，通过硬件 SDK 配置 DAC，再用 tinyalsa 输出 PCM。

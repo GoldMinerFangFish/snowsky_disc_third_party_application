@@ -1,5 +1,7 @@
 # SNOWSKY DISC 第三方应用 SDK
 
+[English](README.en.md) | 中文
+
 在 SNOWSKY DISC 上开发和安装第三方应用的参考资料。硬件库以二进制形式提供，示例、界面依赖和接口文档随包提供源码。
 
 ## 目录
