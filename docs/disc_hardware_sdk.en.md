@@ -61,7 +61,7 @@ When shipping an app, put `libdisc_hw.so.1` next to the executable and link with
 
 `toolchain/` holds Linux x86_64 binaries, so it cannot run natively on Windows; run the command above inside WSL2, see the Windows section of the README for the steps.
 
-A self-managed app declares `"audio_mode": "self"` in `app.json`. The launcher stores that mode at install time. After taking over the foreground hardware, the app can follow this call order; the wooden fish uses the same set of calls to drive the DAC and volume.
+Omitting `audio_mode` in `app.json` defaults to `"self"`. Set `"audio_mode": "managed"` for the firmware to configure and hold the DAC. The launcher stores the mode at install time. After taking over the foreground hardware, a self-managed app can follow the call order below. Wooden fish uses the same calls to manage the DAC and volume.
 
 ```c
 #include <stddef.h>

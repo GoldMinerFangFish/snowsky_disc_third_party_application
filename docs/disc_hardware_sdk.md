@@ -61,7 +61,7 @@ toolchain/bin/mips-linux-gnu-gcc app.c -Iinclude -Llib -ldisc_hw
 
 `toolchain/` 是 Linux x86_64 二进制，Windows 原生环境无法执行，请在 WSL2 里跑上面这条命令，具体步骤见 README 的「Windows 用户」一节。
 
-自管应用在 `app.json` 中声明 `"audio_mode": "self"`。安装时启动器保存该模式。应用取得前台硬件后可使用以下调用顺序，木鱼使用同一套接口管理 DAC 和音量。
+`app.json` 省略 `audio_mode` 时默认使用 `"self"`。需要固件配置并持有 DAC 时，填写 `"audio_mode": "managed"`。安装时启动器保存该模式。自管应用取得前台硬件后可使用以下调用顺序，木鱼使用同一套接口管理 DAC 和音量。
 
 ```c
 #include <stddef.h>

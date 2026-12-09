@@ -40,7 +40,7 @@ Once started, an app owns the display, touch and audio; when it exits, the firmw
 - Link: `toolchain/bin/mips-linux-gnu-gcc app.c -Iinclude -Llib -ldisc_hw`.
 - The library targets MIPS 32-bit rel2, its `SONAME` is `libdisc_hw.so.1`, and at runtime it needs `libtinyalsa.so.1` and `libc.so.6`.
 - When you ship an app, put `libdisc_hw.so.1` next to the executable and link with `-Wl,-rpath,'$ORIGIN'`.
-- In the `app.json` manifest, `schema_version` is always `1` and `executable` is the file name in the same directory. Apps that drive the DAC and PCM themselves declare `"audio_mode": "self"`; without that field the firmware's `mq_player` sets up and holds the DAC instead.
+- In `app.json`, `schema_version` is always `1` and `executable` is the file name in the same directory. Omitting `audio_mode` defaults to `"self"`, so the app manages the DAC and PCM. Set `"audio_mode": "managed"` for the firmware to configure and hold the DAC.
 - On firmware that supports `power_manage`, charging is managed by the firmware when the field is omitted or set to `"y"`. Set `"power_manage": "n"` in `app.json` to let the app manage charging and the USB power role.
 
 What each call is for, the device nodes, the ioctl encodings and the session ordering are in [docs/disc_hardware_sdk.en.md](docs/disc_hardware_sdk.en.md). The example's command-line flags, on-device checks and install flow are in [docs/wooden_fish.en.md](docs/wooden_fish.en.md).
