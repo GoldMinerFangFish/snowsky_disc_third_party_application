@@ -31,6 +31,14 @@
 
 DAC 设备为 `/dev/cs43131` 与 `/dev/cs43131c`。`ioctl` 的类型为 `'M'`，带数据的参数均为 `uint8_t` 指针。上下电分别为 `_IO` 48 和 47，静音与解除静音分别为 `_IO` 45 和 46。左右 DAC 的模式、采样率、位宽和滤波器分别使用 `_IOW` 56/60、52/54、41/50、62/64，DRE 使用左 DAC 的 `_IOW` 70。左 DAC 的音量 A/B 是 `_IOW` 45/66，右 DAC 是 47/68。初始化时先上电，再将两侧模式先置 3、再置 0，设置采样率和位宽码 0，最后写入衰减并解除静音。
 
+## 第三方应用充电
+
+在支持 `power_manage` 的 DISC 固件上，省略该字段或填 `"y"` 时，固件在应用会话期间运行 `mq_player --app-power`。服务将 USB-C 切为受电角色，检测 USB 插拔并按原厂保存的充电保护设置启停充电。开启保护时，电量达到 80% 停充，低于 80% 且接入 USB 电源时恢复充电。应用可读取电池数据用于显示。
+
+在 `app.json` 中填写 `"power_manage": "n"` 时，固件跳过充电服务，由应用自行管理充电和 USB 供电角色。该字段仅接受小写字符串 `"y"` 或 `"n"`，与 `audio_mode` 独立。修改已安装应用的清单后，重新安装同一路径的 `app.json` 即可生效。
+
+在设备串口执行 `ps w | grep '[m]q_player.*--app-power'` 可查看服务进程。`/run/fiio-apps/power-ready` 显示 `ready` 时，服务已完成首次检查。包含 CW2217 换算修正的固件以 µA 返回 `current_now`，正值表示净充电，负值表示净放电。旧固件可能把非零电流截断为 `0`。
+
 ## 会话约定
 
 应用取得前台硬件后，先调用 `disc_hw_audio_open`，再自行打开 PCM。整个播放期间都必须保持返回的 DAC 会话有效。关闭左 DAC 的文件描述符会让驱动断电，此时 PCM 仍可能报告播放成功。退出时应先停止并关闭 PCM，再释放 DAC 会话。
@@ -109,11 +117,20 @@ int run_audio(void)
 
 现有第三方启动流程会停止正常模式的 `mq_player`，并结束 `wpa_supplicant`、`udhcpc`、`bluetoothd` 和 `bluealsa` 等进程。第三方入口目前没有提供这些服务的交接或控制接口。`--run-third-party-audio-app` 入口仅配置并持有 DAC。
 
+蓝牙发射不需要等待新的播放服务：应用可以自己启动固件的 `bluetoothd` 和 `bluealsa --profile=a2dp-source`，用 `bluetoothctl` 扫描、配对和连接，再通过固件自带的 alsa-lib 打开 BlueALSA PCM 写音频：
+
+```c
+snd_pcm_open(&pcm, "bluealsa:SRV=org.bluealsa,DEV=<address>,PROFILE=a2dp",
+             SND_PCM_STREAM_PLAYBACK, 0);
+```
+
+`/etc/alsa/conf.d/20-bluealsa.conf` 把 `pcm.bluealsa` 定义为 `plug`，应用按 `S32_LE` 双声道写入，格式和采样率由 alsa-lib 换算成耳机协商的编码。木鱼示例在 `examples/wooden_fish/audio_out.c` 里使用这条输出，链路断开后回退到 `hw:0,3`。libasound 是固件的运行时依赖，SDK 不附带头文件和链接库。
+
 | 用途 | 建议接入方式 |
 | --- | --- |
 | Wi-Fi 主动拉流 | 固件保留或重建 Wi-Fi 连接和 DHCP。第三方应用管理 HTTP(S) 音频流的访问、缓冲和重连，再交给兼容的解码器和输出链路。逐类验证 URL、容器和协议的兼容性。 |
 | Wi-Fi 接收投放 | 复用原厂 DLNA/QPlay 渲染器和 AirPlay 接收链路。固件负责发现、接收和音频输出，第三方应用请求切换模式并订阅播放状态。 |
-| 蓝牙发射（A2DP Source） | DISC 把本地曲目或网络流发给蓝牙耳机、音箱。固件管理扫描、配对和连接，将解码后的 PCM 送入 BlueALSA 的 A2DP 输出。通过状态事件报告连接和音量。 |
+| 蓝牙发射（A2DP Source） | 应用自行启动 BlueZ 和 BlueALSA（`a2dp-source`），完成扫描、配对和连接后把解码后的 PCM 写入 `bluealsa:` PCM。木鱼示例已实现，见 `examples/wooden_fish/audio_out.c`。 |
 | 蓝牙接收（A2DP Sink） | 手机向 DISC 发送音频。固件管理可发现状态、连接和接收链路，并把接收的音频送到 DISC 的模拟输出。第三方应用控制接收模式并订阅连接和播放状态。 |
 
 ### 原厂播放引擎服务

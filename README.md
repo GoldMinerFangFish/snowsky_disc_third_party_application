@@ -41,6 +41,7 @@ docs/                      接口文档与示例说明
 - 库的目标平台为 MIPS 32 位 rel2，`SONAME` 为 `libdisc_hw.so.1`，运行期依赖 `libtinyalsa.so.1` 与 `libc.so.6`。
 - 发布应用时把 `libdisc_hw.so.1` 放在可执行文件同目录，并在链接时加 `-Wl,-rpath,'$ORIGIN'`。
 - 应用清单 `app.json` 的 `schema_version` 固定为 `1`，`executable` 为同目录下的可执行文件名。自行管理 DAC 和 PCM 的应用声明 `"audio_mode": "self"`；省略该字段时由固件的 `mq_player` 代为配置并持有 DAC。
+- 支持 `power_manage` 的固件会在字段省略或为 `"y"` 时托管充电。应用需要自行管理充电和 USB 供电角色时，可在 `app.json` 中填写 `"power_manage": "n"`。
 
 接口用途、设备节点、ioctl 编码和会话顺序见 [docs/disc_hardware_sdk.md](docs/disc_hardware_sdk.md)。示例的命令行参数、上板验证方法和安装流程见 [docs/wooden_fish.md](docs/wooden_fish.md)。
 

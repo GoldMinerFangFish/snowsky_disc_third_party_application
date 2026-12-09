@@ -1,23 +1,26 @@
 #include "audio.h"
+#include "audio_out.h"
 
-#include <asoundlib.h>
 #include <errno.h>
 #include <math.h>
 #include <pthread.h>
-#include <sound/asound.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <sys/ioctl.h>
+#include <string.h>
+#include <time.h>
 
 #define SAMPLE_RATE 48000U
 #define CHANNELS 2U
-#define PERIOD_FRAMES 1920U
-#define KNOCK_FRAMES (PERIOD_FRAMES * 2)
+#define KNOCK_FRAMES 3840U
+#define STREAM_FRAMES 960U   // 20 ms，蓝牙输出按这个块大小持续写
+#define IDLE_POLL_MS 100U
 #define KNOCK_LEVEL 0.45   // 峰值约 -7 dBFS，与曲目共用 DAC 音量时响度接近
 
-static struct pcm *output;
+static audio_out *output;
+static unsigned int output_version;
 static int32_t samples[KNOCK_FRAMES][CHANNELS];
+static int32_t stream_block[STREAM_FRAMES][CHANNELS];
 static pthread_t worker;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t event = PTHREAD_COND_INITIALIZER;
@@ -39,29 +42,89 @@ static void make_knock(void)
     }
 }
 
+static void wait_for_event(unsigned int milliseconds)
+{
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_nsec += (long)milliseconds * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec += deadline.tv_nsec / 1000000000L;
+        deadline.tv_nsec %= 1000000000L;
+    }
+    pthread_cond_timedwait(&event, &lock, &deadline);
+}
+
 static int write_knock(void)
 {
-    // tinyalsa 1.1.1 reports zero after a successful initial blocking write.
-    int frames = pcm_writei(output, samples, KNOCK_FRAMES);
-    if (frames < 0 || (frames > 0 && frames != KNOCK_FRAMES)) {
-        fprintf(stderr, "PCM write failed (%d): %s\n", frames, pcm_get_error(output));
+    if (audio_out_write(output, &samples[0][0], KNOCK_FRAMES) != 0)
         return -1;
+    return audio_out_drain(output);
+}
+
+/*
+ * A2DP 的启停都要走一次 BlueALSA 的 Resume，代价很高；敲击音只有 80 ms，
+ * 写完就 drain/drop 很容易被链路的启动缓冲吞掉。这里像曲目一样持续写，
+ * 没有敲击时用静音补齐，敲击直接混进同一条流里。
+ */
+static void stream_bluetooth(void)
+{
+    unsigned int position = KNOCK_FRAMES;
+    unsigned int tail = 0;
+    bool active = false;
+
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        bool stop = stopping;
+        if (pending) {
+            pending = false;
+            position = 0;
+            tail = 0;
+            active = true;
+            playing = true;
+        }
+        pthread_mutex_unlock(&lock);
+        if (stop)
+            break;
+
+        memset(stream_block, 0, sizeof(stream_block));
+        if (active) {
+            unsigned int frames = KNOCK_FRAMES - position;
+            if (frames > STREAM_FRAMES)
+                frames = STREAM_FRAMES;
+            memcpy(stream_block, &samples[position][0],
+                   (size_t)frames * CHANNELS * sizeof(samples[0][0]));
+            position += frames;
+            if (position == KNOCK_FRAMES) {
+                active = false;
+                tail = 8;   // 再写约 160 ms 静音，等敲击走出蓝牙缓冲
+            }
+        } else if (tail > 0 && --tail == 0) {
+            pthread_mutex_lock(&lock);
+            playing = false;
+            pthread_cond_broadcast(&event);
+            pthread_mutex_unlock(&lock);
+        }
+
+        if (audio_out_write(output, &stream_block[0][0], STREAM_FRAMES) != 0) {
+            pthread_mutex_lock(&lock);
+            failed = true;
+            playing = false;
+            pthread_cond_broadcast(&event);
+            pthread_mutex_unlock(&lock);
+            break;
+        }
+        if (!audio_out_is_bluetooth(output) ||
+            audio_out_route_version() != output_version)
+            break;
     }
 
-    int result;
-    do {
-        result = ioctl(pcm_get_file_descriptor(output), SNDRV_PCM_IOCTL_DRAIN);
-    } while (result < 0 && errno == EINTR);
-    if (result < 0) {
-        perror("PCM drain");
-        return -1;
+    // 链路切换或停止时结束测试等待。
+    pthread_mutex_lock(&lock);
+    if (playing) {
+        playing = false;
+        pthread_cond_broadcast(&event);
     }
-    // Reset tinyalsa's stream state after the kernel drains playback.
-    if (pcm_stop(output) < 0) {
-        fprintf(stderr, "PCM stop failed: %s\n", pcm_get_error(output));
-        return -1;
-    }
-    return 0;
+    pthread_mutex_unlock(&lock);
 }
 
 static void *play_worker(void *arg)
@@ -69,14 +132,33 @@ static void *play_worker(void *arg)
     (void)arg;
     pthread_mutex_lock(&lock);
     while (!stopping && !failed) {
-        while (!pending && !stopping)
-            pthread_cond_wait(&event, &lock);
-        if (stopping)
-            break;
+        // 蓝牙页连上或断开后换一次输出，敲击音效跟着切到耳机或回本机。
+        unsigned int version = audio_out_route_version();
+        if (version != output_version) {
+            pthread_mutex_unlock(&lock);
+            audio_out_close(output);
+            output = audio_out_open(SAMPLE_RATE);
+            pthread_mutex_lock(&lock);
+            output_version = version;
+            continue;
+        }
+        if (output && audio_out_is_bluetooth(output)) {
+            pthread_mutex_unlock(&lock);
+            stream_bluetooth();
+            pthread_mutex_lock(&lock);
+            continue;
+        }
+        if (!pending) {
+            // 空闲也要定时醒来，蓝牙链路建立后好提前把流打开。
+            wait_for_event(IDLE_POLL_MS);
+            continue;
+        }
         pending = false;
         playing = true;
         pthread_mutex_unlock(&lock);
-        int result = write_knock();
+
+        int result = output ? write_knock() : -1;
+
         pthread_mutex_lock(&lock);
         failed = result < 0;
         playing = false;
@@ -88,30 +170,11 @@ static void *play_worker(void *arg)
 
 int knock_audio_open(unsigned int card, unsigned int device)
 {
-    struct pcm_config config = {
-        .channels = CHANNELS,
-        .rate = SAMPLE_RATE,
-        .period_size = PERIOD_FRAMES,
-        .period_count = 2,
-        .format = PCM_FORMAT_S32_LE,
-        .start_threshold = PERIOD_FRAMES,
-    };
-    output = pcm_open(card, device, PCM_OUT | PCM_NORESTART, &config);
-    if (output == NULL || !pcm_is_ready(output)) {
-        fprintf(stderr, "Cannot open hw:%u,%u: %s\n", card, device,
-                output ? pcm_get_error(output) : "out of memory");
-        if (output)
-            pcm_close(output);
-        output = NULL;
+    audio_out_set_local(card, device);
+    output = audio_out_open(SAMPLE_RATE);
+    if (!output)
         return -1;
-    }
-    // Keep the initial blocking write within the kernel buffer.
-    if (pcm_get_buffer_size(output) < KNOCK_FRAMES) {
-        fprintf(stderr, "PCM buffer too small (need %u frames)\n", KNOCK_FRAMES);
-        pcm_close(output);
-        output = NULL;
-        return -1;
-    }
+    output_version = audio_out_route_version();
 
     make_knock();
     pending = false;
@@ -121,7 +184,7 @@ int knock_audio_open(unsigned int card, unsigned int device)
     errno = pthread_create(&worker, NULL, play_worker, NULL);
     if (errno != 0) {
         perror("pthread_create");
-        pcm_close(output);
+        audio_out_close(output);
         output = NULL;
         return -1;
     }
@@ -159,7 +222,7 @@ int knock_audio_close(void)
     pthread_cond_signal(&event);
     pthread_mutex_unlock(&lock);
     pthread_join(worker, NULL);
-    pcm_close(output);
+    audio_out_close(output);
     output = NULL;
     return failed ? -1 : 0;
 }

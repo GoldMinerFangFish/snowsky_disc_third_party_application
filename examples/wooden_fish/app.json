@@ -3,5 +3,6 @@
     "name": "敲木鱼",
     "icon": "icon.png",
     "executable": "wooden_fish",
-    "audio_mode": "self"
+    "audio_mode": "self",
+    "power_manage": "y"
 }

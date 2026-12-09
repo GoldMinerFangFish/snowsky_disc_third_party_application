@@ -197,7 +197,7 @@ bluetooth_start() {
     while [ "$attempt" -lt 8 ]; do
         if bt show > "$result_file" && grep -q '^Controller ' "$result_file"; then
             bt power on >&2 || fail 'Cannot enable Bluetooth adapter.'
-            bluealsa -S --device=hci0 --profile=a2dp-source </dev/null >&2 &
+            bluealsa -S --device=hci0 --profile=a2dp-source --codec=sbc --initial-volume=48 </dev/null >&2 &
             audio_pid=$!
             return
         fi
@@ -241,7 +241,26 @@ bluetooth_connect() {
         bluetooth_disconnect || return
         address=$next_address
     fi
+
     bt info "$address" > "$result_file" 2>&1
+    if grep -q 'Connected: yes' "$result_file"; then
+        bt_link=$address
+        emit LINK "$address"
+        emit STATUS 'Connected'
+        return
+    fi
+
+    # 已配对设备直接连接，不要先走配对流程。
+    run bluetoothctl --timeout 15 connect "$address" >&2
+    bt info "$address" > "$result_file" 2>&1
+    if grep -q 'Connected: yes' "$result_file"; then
+        bt_link=$address
+        emit LINK "$address"
+        emit STATUS 'Connected'
+        return
+    fi
+
+    # 连不上时再看配对状态；已配对的不重复配对。
     if ! grep -q 'Paired: yes' "$result_file"; then
         run bluetoothctl --agent NoInputNoOutput --timeout 25 pair "$address" >&2
         bt info "$address" > "$result_file" 2>&1
@@ -249,12 +268,10 @@ bluetooth_connect() {
             emit STATUS 'Pairing failed. Check pairing mode.'
             return
         fi
-    fi
-    emit PAIRED "$address"
-    if ! grep -q 'Connected: yes' "$result_file"; then
         run bluetoothctl --timeout 15 connect "$address" >&2
         bt info "$address" > "$result_file" 2>&1
     fi
+
     if grep -q 'Connected: yes' "$result_file"; then
         bt_link=$address
         emit LINK "$address"
@@ -277,7 +294,9 @@ bluetooth_disconnect() {
 }
 
 case "$1" in wifi|bluetooth) ;; *) exit 2 ;; esac
-if pidof mq_player >/dev/null; then
+# 支持充电托管的固件会在应用运行期间常驻 mq_player --app-power，
+# 只有真正的原厂播放进程才需要拦截。
+if ps w | awk '/[m]q_player/ && !/--app-power/ { found = 1 } END { exit !found }'; then
     fail 'Launch Wooden Fish from the DISC app menu.'
 fi
 export LC_ALL=C

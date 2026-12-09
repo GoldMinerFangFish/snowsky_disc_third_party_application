@@ -31,6 +31,14 @@ The current source contains the first SDK version: the wooden fish already drive
 
 The DAC devices are `/dev/cs43131` and `/dev/cs43131c`. `ioctl` type is `'M'`, and every parameter carrying data is a `uint8_t` pointer. Power on and off are `_IO` 48 and 47, mute and unmute `_IO` 45 and 46. Mode, sample rate, word width and filter use `_IOW` 56/60, 52/54, 41/50 and 62/64 for the left and right DAC, DRE uses `_IOW` 70 on the left DAC. Volume A/B is `_IOW` 45/66 on the left DAC and 47/68 on the right one. Initialisation powers up first, then sets the mode on both sides to 3 and then to 0, sets the sample rate and word width code 0, and finally writes attenuation and unmutes.
 
+## Charging during third-party apps
+
+DISC firmware that supports `power_manage` runs `mq_player --app-power` for the app session when the field is omitted or set to `"y"`. The service sets USB-C to the sink role, detects USB power and applies the saved stock charging protection setting. With protection enabled, charging stops at 80% and resumes below 80% when USB power is present. Apps can read battery data for display.
+
+Set `"power_manage": "n"` in `app.json` to skip the charging service and let the app manage charging and the USB power role. The field accepts only the lowercase strings `"y"` and `"n"` and is independent of `audio_mode`. After editing an installed app's manifest, reinstall it from the same `app.json` path to apply the change.
+
+Run `ps w | grep '[m]q_player.*--app-power'` in the device's serial console to find the service. When `/run/fiio-apps/power-ready` reads `ready`, the service has completed its first check. Firmware with the CW2217 conversion fix reports `current_now` in µA. Positive values indicate net charging and negative values indicate net discharging. Older firmware may truncate nonzero current to `0`.
+
 ## Session rules
 
 After taking over the foreground hardware, an app calls `disc_hw_audio_open` and then opens the PCM itself. The returned DAC session must stay valid for the whole playback. Closing the left DAC's file descriptor makes the driver cut power, and the PCM may still report successful playback at that point. On exit, stop and close the PCM first, then release the DAC session.
@@ -109,11 +117,20 @@ The wooden fish's `Music` page demonstrates browsing WAV, FLAC and MP3 files, pl
 
 The current third-party launch flow stops `mq_player` in normal mode and terminates `wpa_supplicant`, `udhcpc`, `bluetoothd`, `bluealsa` and similar processes. The third-party entry points do not yet hand these services over or expose control over them. The `--run-third-party-audio-app` entry only configures and holds the DAC.
 
+Bluetooth transmit does not need a new playback service: the app can start the firmware's `bluetoothd` and `bluealsa --profile=a2dp-source` itself, scan, pair and connect with `bluetoothctl`, then write audio to the BlueALSA PCM through the firmware's alsa-lib:
+
+```c
+snd_pcm_open(&pcm, "bluealsa:SRV=org.bluealsa,DEV=<address>,PROFILE=a2dp",
+             SND_PCM_STREAM_PLAYBACK, 0);
+```
+
+`/etc/alsa/conf.d/20-bluealsa.conf` defines `pcm.bluealsa` as a `plug`, so the app writes two-channel `S32_LE` and alsa-lib converts format and rate to the codec negotiated with the headphones. The wooden fish example uses this output in `examples/wooden_fish/audio_out.c` and falls back to `hw:0,3` when the link drops. libasound is a runtime dependency of the firmware; the SDK does not ship its headers or link library.
+
 | Purpose | Suggested approach |
 | --- | --- |
 | Wi-Fi pull streaming | The firmware keeps or rebuilds the Wi-Fi link and DHCP. The third-party app handles HTTP(S) fetching, buffering and reconnects, then hands the data to a compatible decoder and output path. Verify URL, container and protocol compatibility case by case. |
 | Wi-Fi casting target | Reuse the stock DLNA/QPlay renderer and the AirPlay receive path. The firmware handles discovery, receiving and audio output; the third-party app asks for the mode switch and subscribes to playback state. |
-| Bluetooth transmit (A2DP Source) | The DISC sends local tracks or network streams to headphones and speakers. The firmware handles scanning, pairing and connection, and feeds decoded PCM into the BlueALSA A2DP output. Connection and volume are reported as status events. |
+| Bluetooth transmit (A2DP Source) | The app starts BlueZ and BlueALSA (`a2dp-source`) itself, scans, pairs and connects, then writes decoded PCM to the `bluealsa:` PCM. The wooden fish example implements this in `examples/wooden_fish/audio_out.c`. |
 | Bluetooth receive (A2DP Sink) | A phone sends audio to the DISC. The firmware handles discoverability, connection and the receive path, and routes the incoming audio to the DISC's analog output. The third-party app controls receive mode and subscribes to connection and playback state. |
 
 ### Stock playback engine service

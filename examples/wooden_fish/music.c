@@ -1,19 +1,17 @@
 #define MAKE_NEW_FIIO_DECODER
 #include "fiio_decoder.h"
 #include "music.h"
+#include "audio_out.h"
 
-#include <asoundlib.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <pthread.h>
-#include <sound/asound.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <unistd.h>
 
 #ifndef FIIO_DECODER_PATH
@@ -80,43 +78,26 @@ static void free_media_info(struct MediaInfo *info)
     free(info);
 }
 
-static struct pcm *open_output(unsigned int rate)
+static audio_out *open_output(unsigned int rate)
 {
-    struct pcm_config config = {
-        .channels = PCM_CHANNELS,
-        .rate = rate,
-        .period_size = rate / 100,
-        .period_count = 4,
-        .format = PCM_FORMAT_S32_LE,
-        .start_threshold = 1,
-    };
-    struct pcm *pcm = pcm_open(DISC_HW_PCM_CARD, DISC_HW_PCM_DEVICE, PCM_OUT, &config);
-    if (pcm && pcm_is_ready(pcm))
-        return pcm;
-    fprintf(stderr, "Open music PCM at %u Hz: %s\n", rate,
-            pcm ? pcm_get_error(pcm) : "out of memory");
-    if (pcm)
-        pcm_close(pcm);
-    return NULL;
+    audio_out *output = audio_out_open(rate);
+    if (!output)
+        fprintf(stderr, "Open music output at %u Hz failed\n", rate);
+    return output;
 }
 
-static int write_frames(struct pcm *pcm, const int32_t *samples, unsigned int frames)
+static int write_frames(audio_out *output, const int32_t *samples, unsigned int frames)
 {
-    while (frames && !atomic_load(&stop_requested)) {
-        int written = pcm_writei(pcm, samples, frames);
-        if (written < 0 || (unsigned int)written > frames) {
-            fprintf(stderr, "Write music PCM: %s\n", pcm_get_error(pcm));
-            return -1;
-        }
-        if (written == 0)
-            return 0;
-        samples += written * PCM_CHANNELS;
-        frames -= written;
+    if (atomic_load(&stop_requested))
+        return 0;
+    if (audio_out_write(output, samples, frames) != 0) {
+        fprintf(stderr, "Write music PCM failed\n");
+        return -1;
     }
     return 0;
 }
 
-static music_status stream_track(const decoder_api *decoder, int handle, struct pcm *pcm)
+static music_status stream_track(const decoder_api *decoder, int handle, audio_out *output)
 {
     int32_t samples[BLOCK_FRAMES * PCM_CHANNELS];
     unsigned int empty_reads = 0;
@@ -127,17 +108,12 @@ static music_status stream_track(const decoder_api *decoder, int handle, struct 
             usleep(5000);
             continue;
         }
-        if (bytes == DECODE_EOF && wrote_audio) {
-            int result;
-            do {
-                result = ioctl(pcm_get_file_descriptor(pcm), SNDRV_PCM_IOCTL_DRAIN);
-            } while (result < 0 && errno == EINTR && !atomic_load(&stop_requested));
-            return result == 0 ? MUSIC_FINISHED : MUSIC_OUTPUT_ERROR;
-        }
+        if (bytes == DECODE_EOF && wrote_audio)
+            return audio_out_drain(output) == 0 ? MUSIC_FINISHED : MUSIC_OUTPUT_ERROR;
         const int frame_bytes = PCM_CHANNELS * sizeof(samples[0]);
         if (bytes <= 0 || bytes > (int)sizeof(samples) || bytes % frame_bytes != 0)
             return MUSIC_DECODE_ERROR;
-        if (write_frames(pcm, samples, bytes / frame_bytes) != 0)
+        if (write_frames(output, samples, bytes / frame_bytes) != 0)
             return MUSIC_OUTPUT_ERROR;
         if (!wrote_audio)
             atomic_store(&status, MUSIC_PLAYING);
@@ -163,7 +139,7 @@ static music_status play_track(const decoder_api *decoder, music_request *reques
 
     music_status final_status = MUSIC_STOPPED;
     if (!atomic_load(&stop_requested)) {
-        struct pcm *pcm = NULL;
+        audio_out *output = NULL;
         result = disc_hw_audio_set_rate(request->audio, rate);
         // 换采样率会重配 DAC，之后按木鱼当前的全局音量重新写入衰减值。
         if (result == 0) {
@@ -171,12 +147,11 @@ static music_status play_track(const decoder_api *decoder, music_request *reques
             result = disc_hw_audio_set_attenuation(request->audio, value, value);
         }
         if (result == 0)
-            pcm = open_output(rate);
+            output = open_output(rate);
         else
             fprintf(stderr, "Configure music output at %d Hz: %s\n", rate, strerror(-result));
-        final_status = pcm ? stream_track(decoder, handle, pcm) : MUSIC_OUTPUT_ERROR;
-        if (pcm)
-            pcm_close(pcm);
+        final_status = output ? stream_track(decoder, handle, output) : MUSIC_OUTPUT_ERROR;
+        audio_out_close(output);
     }
     decoder->close(handle);
     return final_status;

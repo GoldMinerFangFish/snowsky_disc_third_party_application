@@ -43,8 +43,6 @@ static percent_control brightness = {.minimum = APP_MIN_BRIGHTNESS, .apply = dis
 static lv_obj_t *settings_screen;
 static lv_obj_t *settings_list;
 static lv_obj_t *settings_feedback;
-static lv_obj_t *device_screen;
-static lv_obj_t *device_status;
 static lv_obj_t *about_screen;
 static lv_obj_t *key_test_title;
 
@@ -152,9 +150,16 @@ static void settings_back(lv_event_t *event)
     lv_scr_load(ui_main_screen());
 }
 
-static void open_radio(lv_event_t *event)
+static void open_wifi(lv_event_t *event)
 {
-    radio_ui_open(device_screen, ui_music_font(), lv_event_get_user_data(event) != NULL);
+    (void)event;
+    radio_ui_open(settings_screen, ui_music_font(), false);
+}
+
+static void open_bluetooth(lv_event_t *event)
+{
+    (void)event;
+    radio_ui_open(settings_screen, ui_music_font(), true);
 }
 
 static void confirm_poweroff(lv_event_t *event)
@@ -168,7 +173,7 @@ static void confirm_poweroff(lv_event_t *event)
         return;
 
     if (access("/sbin/poweroff", X_OK) < 0 || geteuid() != 0) {
-        lv_label_set_text(device_status, "Power off is unavailable");
+        lv_label_set_text(settings_feedback, "Power off is unavailable");
         return;
     }
     app.poweroff_requested = true;
@@ -182,43 +187,6 @@ static void open_poweroff(lv_event_t *event)
     lv_obj_t *dialog = lv_msgbox_create(NULL, "Power off", "Turn off this DISC?", buttons, false);
     lv_obj_center(dialog);
     lv_obj_add_event_cb(dialog, confirm_poweroff, LV_EVENT_VALUE_CHANGED, NULL);
-}
-
-static void device_back(lv_event_t *event)
-{
-    (void)event;
-    lv_scr_load(settings_screen);
-}
-
-static void device_open(lv_event_t *event)
-{
-    (void)event;
-    lv_scr_load(device_screen);
-}
-
-static void make_device_screen(void)
-{
-    device_screen = lv_obj_create(NULL);
-    ui_style_screen(device_screen);
-    lv_obj_t *title = lv_label_create(device_screen);
-    lv_label_set_text(title, "Device demos");
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_20, 0);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 34);
-
-    lv_obj_t *wifi_button = ui_make_button(device_screen, "Wi-Fi", 106, open_radio, NULL);
-    lv_obj_align(wifi_button, LV_ALIGN_TOP_MID, -61, 88);
-    lv_obj_t *bluetooth_button = ui_make_button(device_screen, "Bluetooth", 106, open_radio, "bluetooth");
-    lv_obj_align(bluetooth_button, LV_ALIGN_TOP_MID, 61, 88);
-    device_status = lv_label_create(device_screen);
-    lv_obj_set_width(device_status, 238);
-    lv_obj_set_style_text_align(device_status, LV_TEXT_ALIGN_CENTER, 0);
-    lv_label_set_text(device_status, "");
-    lv_obj_align(device_status, LV_ALIGN_TOP_MID, 0, 151);
-
-    lv_obj_t *power = ui_make_button(device_screen, "Power off", 118, open_poweroff, NULL);
-    lv_obj_align(power, LV_ALIGN_TOP_MID, 0, 222);
-    lv_obj_t *back = ui_make_button(device_screen, "Back", 96, device_back, NULL);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -28);
 }
 
 static void about_back(lv_event_t *event)
@@ -316,32 +284,35 @@ static void make_settings(void)
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 30);
 
     settings_list = lv_obj_create(settings_screen);
-    lv_obj_clear_flag(settings_list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(settings_list, 300, LV_SIZE_CONTENT);
-    lv_obj_align(settings_list, LV_ALIGN_TOP_MID, 0, 60);
+    lv_obj_set_size(settings_list, 300, 212);
+    lv_obj_align(settings_list, LV_ALIGN_TOP_MID, 0, 58);
     lv_obj_set_flex_flow(settings_list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_all(settings_list, 0, 0);
+    lv_obj_set_style_pad_right(settings_list, 8, 0);
     lv_obj_set_style_pad_row(settings_list, 4, 0);
     lv_obj_set_style_border_width(settings_list, 0, 0);
     lv_obj_set_style_bg_opa(settings_list, LV_OPA_TRANSP, 0);
+    lv_obj_set_scroll_dir(settings_list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(settings_list, LV_SCROLLBAR_MODE_AUTO);
 
-    // 顺序固定：音量、亮度、按键测试、设备、关于。
+    // 顺序固定：音量、亮度、按键测试、Wi-Fi、蓝牙、关于、关机。
     make_percent_control(&volume, "Volume");
     make_percent_control(&brightness, "Brightness");
     make_key_test();
-    make_link_row("Device", NULL, device_open);
+    make_link_row("Wi-Fi", NULL, open_wifi);
+    make_link_row("Bluetooth", NULL, open_bluetooth);
     make_link_row("About", WOODEN_FISH_VERSION, about_open);
+    make_link_row("Power off", NULL, open_poweroff);
 
     settings_feedback = lv_label_create(settings_screen);
-    lv_obj_align(settings_feedback, LV_ALIGN_TOP_MID, 0, 264);
+    lv_obj_align(settings_feedback, LV_ALIGN_TOP_MID, 0, 274);
     lv_obj_t *back = ui_make_button(settings_screen, "Back", 76, settings_back, NULL);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -26);
+    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -12);
 }
 
 void settings_ui_create(void)
 {
     make_settings();
-    make_device_screen();
     make_about_screen();
 }
 

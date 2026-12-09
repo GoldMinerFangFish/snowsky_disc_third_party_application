@@ -6,9 +6,9 @@ English | [中文](wooden_fish.md)
 
 - Local playback from the TF card keeps `"audio_mode": "self"`. The app reads tracks with the FiiO decoder library, configures the DAC through the hardware SDK and pushes PCM out with tinyalsa.
 - Wi-Fi streaming splits into the app pulling an HTTP(S) audio stream itself and a phone casting to the device. Casting is planned to reuse the stock DLNA/QPlay renderer and the AirPlay receive path.
-- Bluetooth transmit sends DISC playback to headphones or a speaker; Bluetooth receive feeds phone audio into DISC playback. Pairing, connection and audio routing are planned to live in the stock playback service, with third-party apps driving it over a versioned IPC.
+- Bluetooth transmit sends DISC playback to headphones or a speaker. The example starts the firmware's BlueZ and BlueALSA itself and writes PCM to the `bluealsa:` PCM through the firmware's alsa-lib. Bluetooth receive feeds phone audio into DISC playback and is planned to live in the stock playback service.
 
-The current launcher stops the stock playback, Wi-Fi and Bluetooth services during the hand-off. Streaming over the network needs the firmware to keep or rebuild the Wi-Fi link, while casting and Bluetooth send/receive need new playback service modes. The split of responsibilities and the acceptance items are in [the hardware SDK's third-party playback plan](disc_hardware_sdk.en.md#third-party-playback-integration).
+The current launcher stops the stock playback, Wi-Fi and Bluetooth services during the hand-off. Streaming over the network needs the firmware to keep or rebuild the Wi-Fi link, while casting and Bluetooth receive need new playback service modes; Bluetooth transmit can start the services from the app. The split of responsibilities and the acceptance items are in [the hardware SDK's third-party playback plan](disc_hardware_sdk.en.md#third-party-playback-integration).
 
 ## The wooden fish example
 
@@ -53,13 +53,14 @@ Audio uses the DISC's local analog output `hw:0,3`. Touch is looked up by the na
 | `app.c` / `app.h` | Shared state (DAC session, volume, exit request) and attenuation writes. |
 | `ui.c` / `ui.h` | Main screen, fonts, common buttons and colours, volume popup. |
 | `knock_ui.c` / `knock_ui.h` | Fish and mallet drawing, knock animation, counter and impact effects. |
-| `settings_ui.c` / `settings_ui.h` | Settings page, device page, about page and key test indicators. |
+| `settings_ui.c` / `settings_ui.h` | Settings page, Wi-Fi and Bluetooth entries, about page and key test indicators. |
 | `music_ui.c` / `music_ui.h` | TF card directory browsing and the track playback page. |
 | `key_input.c` / `key_input.h` | Physical key reads, power and volume key handling, key highlight. |
 | `screen_control.c` / `screen_control.h` | Screen off, screen on and backlight restore. |
 | `status_bar.c` / `status_bar.h` | Battery status capsule at the top. |
 | `radio_ui.c` / `radio_ui.h` | Wi-Fi and Bluetooth pages. |
-| `audio.c` / `audio.h` | Knock sound synthesis and the PCM thread. |
+| `audio.c` / `audio.h` | Knock sound synthesis, the Bluetooth silence stream and the PCM thread. |
+| `audio_out.c` / `audio_out.h` | Local and Bluetooth PCM output, switching route when the link changes. |
 | `music.c` / `music.h` | Decoder library wrapper and the playback thread. |
 | `version.h` | App version number. |
 
@@ -79,9 +80,9 @@ UI modules reuse styles, buttons and the volume popup through `ui.h`, so `main.c
 
 The sound is synthesised in-process, 3,840 frames per submission, about 80 ms. The wooden fish configures the DAC and playback path through the [hardware SDK](disc_hardware_sdk.en.md). Tap the gear on the main screen to open settings, and use `−` and `+` to adjust volume and brightness. Each step is 10 percentage points. Volume starts at 60%, and at 0% taps are only counted. Brightness is read from the current system value when settings opens, and the settings page adjusts it between 10% and 100%.
 
-Settings are laid out as a single list, top to bottom `Volume`, `Brightness`, `Key test`, `Device`, `About`. Tap `Back` to return to the knock screen. The `About` row shows the app version on the right, taken from `WOODEN_FISH_VERSION` in `version.h`; opening the about page also shows the firmware version (read from `MAIN_OS_VER` in `/etc/product_version/version.in`).
+Settings are laid out as a single list, top to bottom `Volume`, `Brightness`, `Key test`, `Wi-Fi`, `Bluetooth`, `About`, `Power off`. The list scrolls when it is taller than one screen; tap `Back` to return to the knock screen. The `About` row shows the app version on the right, taken from `WOODEN_FISH_VERSION` in `version.h`; opening the about page also shows the firmware version (read from `MAIN_OS_VER` in `/etc/product_version/version.in`). `Power off` opens the confirmation dialog and shuts down when confirmed.
 
-The screen is a circle of radius 180, so the status bar is a small capsule centred at the top that stays inside the visible circle instead of spanning the full width. It shows a battery icon and percentage, refreshing from `/sys/class/power_supply/cw221X-bat` every 3 seconds. That gauge has no `status` node, so `current_now` above 0 counts as charging: the icon turns green and shows a lightning bolt. Below 15% the icon turns red, and `--` appears when the reading is unavailable. The bar sits on the LVGL top layer, visible on the knock, settings, device, track and wireless pages, and it does not intercept touch. On exit the app closes the PCM first, then releases the DAC.
+The screen is a circle of radius 180, so the status bar is a small capsule centred at the top that stays inside the visible circle instead of spanning the full width. It shows a battery icon and percentage, refreshing from `/sys/class/power_supply/cw221X-bat` every 3 seconds. That gauge has no `status` node, so `current_now` above 0 counts as charging: the icon turns green and shows a lightning bolt. Below 15% the icon turns red, and `--` appears when the reading is unavailable. The bar sits on the LVGL top layer, visible on the knock, settings, track and wireless pages, and it does not intercept touch. On exit the app closes the PCM first, then releases the DAC.
 
 There is only one volume value: it is written to the DAC at startup, and the hardware volume keys, the `−` and `+` in settings, the knock sound and track playback all read and write the same percentage; after a track changes sample rate the attenuation is written again from the current value. While running, the volume up and volume down keys pop a volume hint in the centre of the screen with a number and progress bar that disappears after about 1.4 seconds, visible on the knock, settings and track pages. In `--no-audio` mode the volume keys are ignored.
 
@@ -89,17 +90,19 @@ There is only one volume value: it is written to the DAC at startup, and the har
 
 The power key turns the screen on and off. One press sleeps touch first, then cuts the backlight and the LCD; another press lights the screen, then wakes touch, restoring the brightness from before it went dark. Audio keeps playing while the screen is off, and taps and touch are ignored. On exit the app lights the screen again before handing back to the stock UI.
 
-### Device examples
+### Wireless settings
 
-Start the wooden fish from the DISC home screen and open Settings → Device. The Wi-Fi and Bluetooth pages follow the DISC R2R settings page: back, toggle and refresh buttons on top, a scrollable result list below. The page starts scanning on entry. Tap a list item to connect, tap a connected item to disconnect. Turning the toggle off or going back ends the current connection and releases the wireless services the example started.
+Start the wooden fish from the DISC home screen and open Settings. `Wi-Fi` and `Bluetooth` each have their own entry in the settings list and open the matching wireless page. Both pages follow the DISC R2R settings page: back, toggle and refresh buttons on top, a scrollable result list below. The page starts scanning on entry. Tap a list item to connect, tap a connected item to disconnect.
+
+While the Bluetooth toggle is on, the page keeps its service, switch, list and connection state. Going back to Settings does not stop Bluetooth, and entering the page again reuses everything without starting `disc-demo.sh` again. Turning the toggle off or quitting the app releases the service. The Wi-Fi page releases its service when you go back. Both pages share one wireless script, so opening Wi-Fi while Bluetooth is on ends the Bluetooth service first. Devices marked `Paired` connect directly when tapped; only unpaired devices enter the pairing flow.
 
 | Button | Behaviour and how to check it |
 | --- | --- |
 | `Wi-Fi` | Pick an open network or a WPA/WPA2 Personal one. For encrypted networks type the password on the on-screen keyboard and tap `Connect` below it. A successful connection shows the IPv4 address from DHCP. The password is used for the current session and the temporary configuration lives in `/tmp`. |
-| `Bluetooth` | Put the headphones or speaker into pairing mode, refresh, then tap the device. The example uses the firmware's BlueZ and BlueALSA and supports devices that pair without a PIN. The first tap pairs and connects, already paired devices connect directly. The knock sound still goes to the local analog output. |
-| `Power off` | Tap `Cancel` to return to the device page. Open the confirmation again and pick `Power off`: the wooden fish stops its test, releases display, input, PCM and DAC, then requests a normal shutdown through `/sbin/poweroff`. The USB plug-in charge and reboot flow owned by the stock player is only triggered from the stock UI. |
+| `Bluetooth` | Put the headphones or speaker into pairing mode, refresh, then tap the device. The example uses the firmware's BlueZ and BlueALSA and supports devices that pair without a PIN. The first tap pairs and connects, already paired devices connect directly. Once connected, knock sounds and TF card tracks play through the headphones or speaker: the example opens the `bluealsa:` PCM through the firmware's alsa-lib and falls back to the local analog output when the link drops. While Bluetooth output is active the example keeps a silence stream running to hold the A2DP link and mixes each knock into it; once running it adds roughly 150 ms of buffering, while the first knock after connecting waits one or two seconds for the stream to start. The volume is controlled by the headphones or speaker. |
+| `Power off` | Tap `Cancel` to return to Settings. Open the confirmation again and pick `Power off`: the wooden fish stops its test, releases display, input, PCM and DAC, then requests a normal shutdown through `/sbin/poweroff`. The USB plug-in charge and reboot flow owned by the stock player is only triggered from the stock UI. |
 
-On-device acceptance should use an open hotspot and a WPA2 hotspot to check scanning, connecting, retrying a wrong password and disconnecting. With Bluetooth headphones, check scanning, first pairing, disconnecting and reconnecting. Go back and re-enter during a scan, then quit the wooden fish and confirm the stock Wi-Fi and Bluetooth still work. For shutdown, test both cancel and confirm, and check whether the device really powers off after confirming.
+On-device acceptance should use an open hotspot and a WPA2 hotspot to check scanning, connecting, retrying a wrong password and disconnecting. With Bluetooth headphones, check scanning, first pairing, disconnecting and reconnecting, play a track and confirm sound comes from the headphones, then disconnect them and confirm the local output returns. With Bluetooth on, go back to Settings and enter the page again; the list and connection state should still be there and the script should not restart. Then quit the wooden fish and confirm the stock Wi-Fi and Bluetooth still work. For shutdown, test both cancel and confirm, and check whether the device really powers off after confirming.
 
 ### TF card track playback
 
@@ -128,8 +131,8 @@ TF card root/
 
 1. In File browser open the app directory on the TF card, for example `apps/wooden_fish/`. Tap `app.json` and confirm the install. After validating the manifest and the executable, the UI writes the install record to `/usr/data/fiio/third_party_apps.json`. Reinstalling from the same path updates that record.
 2. Go back to the home screen, swipe to Wooden fish and tap it. After checking the app path, the UI writes a launch request to `/run/fiio-apps/launch`. The app files stay on the TF card, so the card must be inserted to launch it.
-3. `fiio_init.sh` confirms the TF card is mounted and the target file is executable, then stops `mq_ui`, `mq_player` and the stock background services. Once the two main processes are gone, the script runs the self-managed audio app directly. Older apps without `audio_mode` get their DAC configured and held by `mq_player --run-third-party-audio-app`. While the app runs, the script keeps feeding the hardware watchdog.
-4. On `Exit`, on an abnormal app exit or when the app fails to start, `fiio_init.sh` restarts `mq_ui` and `mq_player`, which set display, input and playback up again.
+3. `fiio_init.sh` confirms the TF card is mounted and the target file is executable, then stops `mq_ui`, `mq_player` and the stock background services. Wooden fish enables firmware-managed charging with `"power_manage": "y"`. Firmware that supports the field waits for `mq_player --app-power` to become ready before launching the app. Wooden fish manages its own audio. Apps without `audio_mode` get their DAC configured and held by `mq_player --run-third-party-audio-app`. The script keeps feeding the hardware watchdog. See [Charging during third-party apps](disc_hardware_sdk.en.md#charging-during-third-party-apps) for charging protection, how to opt out, and serial checks.
+4. On normal or abnormal exit, or if the app fails to start, `fiio_init.sh` stops the power service and restarts `mq_ui` and `mq_player` to restore the stock interface.
 
 The home screen shows one entry per installed app, and install records survive a reboot. Open Settings → App management, tap an app and confirm to uninstall; files on the TF card are kept. Older install records still work, and reinstalling a newer `app.json` updates the name, icon and audio mode.
 

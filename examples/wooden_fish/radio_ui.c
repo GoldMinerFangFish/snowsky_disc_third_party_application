@@ -1,4 +1,5 @@
 #include "radio_ui.h"
+#include "audio_out.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -44,6 +45,7 @@ static size_t entry_count;
 static radio_entry *password_entry;
 static char connected[18];
 static bool bluetooth_mode;
+static bool child_bluetooth;
 static bool busy;
 static bool stopping;
 static bool timed_out;
@@ -211,8 +213,11 @@ static void entry_clicked(lv_event_t *event)
         if (send_command("disconnect", entry, NULL))
             lv_label_set_text(status, "Disconnecting...");
     } else if (bluetooth_mode || strcmp(entry->security, "Open") == 0) {
-        if (send_command("connect", entry, NULL))
-            lv_label_set_text(status, bluetooth_mode ? "Pairing / connecting..." : "Connecting...");
+        if (send_command("connect", entry, NULL)) {
+            bool paired = bluetooth_mode && entry->security &&
+                          strcmp(entry->security, "Paired") == 0;
+            lv_label_set_text(status, paired ? "Connecting..." : "Pairing / connecting...");
+        }
     } else if (strcmp(entry->security, "WPA/WPA2 Personal") == 0) {
         password_entry = entry;
         lv_label_set_text(password_title, entry->name);
@@ -333,6 +338,8 @@ static void handle_line(void)
         add_row(payload);
     } else if (strcmp(line, "LINK") == 0) {
         snprintf(connected, sizeof(connected), "%s", payload);
+        // 曲目和敲击音效按这个地址打开 BlueALSA 的 a2dp PCM。
+        audio_out_set_bluetooth(connected);
         for (size_t index = 0; index < entry_count; ++index)
             show_entry_state(&entries[index]);
     } else if (strcmp(line, "PAIRED") == 0) {
@@ -395,6 +402,7 @@ void radio_ui_poll(void)
     channel = -1;
     child_pid = 0;
     connected[0] = '\0';
+    audio_out_set_bluetooth(NULL);
     clear_rows();
     set_busy(false);
     lv_obj_clear_state(toggle, LV_STATE_CHECKED | LV_STATE_DISABLED);
@@ -448,6 +456,7 @@ static bool launch_radio(void)
     }
     setpgid(pid, pid);
     child_pid = pid;
+    child_bluetooth = bluetooth_mode;
     channel = sockets[0];
     stopping = false;
     timed_out = false;
@@ -490,7 +499,9 @@ static void back_clicked(lv_event_t *event)
 {
     (void)event;
     reopen_pending = false;
-    stop_radio("Turning off...");
+    // 蓝牙开关还开着就保留服务和页面状态，重新进入时直接复用，不再启动脚本。
+    if (!bluetooth_mode || !child_pid)
+        stop_radio("Turning off...");
     lv_scr_load(parent_screen);
 }
 
@@ -615,17 +626,25 @@ void radio_ui_open(lv_obj_t *parent, const lv_font_t *font, bool bluetooth)
     parent_screen = parent;
     bluetooth_mode = bluetooth;
     lv_label_set_text(title, bluetooth ? "Bluetooth" : "Wi-Fi");
-    clear_rows();
     lv_scr_load(radio_screen);
-    if (!child_pid)
-        enable_radio();
-    else if (stopping)
+    if (child_pid && child_bluetooth != bluetooth) {
+        // 蓝牙页保留的链路不能给 Wi-Fi 页复用，先关掉旧服务再启动当前模式。
+        clear_rows();
         reopen_pending = true;
+        stop_radio("Switching...");
+    } else if (!child_pid) {
+        clear_rows();
+        enable_radio();
+    } else if (stopping) {
+        reopen_pending = true;
+    }
+    // 同一模式的脚本还在跑时保留列表、开关和状态，刷新交给顶部按钮。
 }
 
 void radio_ui_close(void)
 {
     reopen_pending = false;
+    audio_out_set_bluetooth(NULL);
     stop_radio("Turning off...");
     while (child_pid) {
         radio_ui_poll();
