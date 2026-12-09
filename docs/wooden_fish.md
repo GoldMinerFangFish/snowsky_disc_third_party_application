@@ -131,8 +131,8 @@ TF 卡根目录/
 
 1. 在「文件浏览」中打开 TF 卡上的应用目录，例如 `apps/wooden_fish/`。点选 `app.json` 并确认安装。UI 校验清单和可执行文件后，将安装信息保存到 `/usr/data/fiio/third_party_apps.json`。重新安装同一路径的应用会更新安装信息。
 2. 返回主界面，滑到「敲木鱼」并点击。UI 校验应用路径后向 `/run/fiio-apps/launch` 写入启动请求。应用文件保留在 TF 卡上，启动时需要插卡。
-3. `fiio_init.sh` 确认 TF 卡已挂载且目标文件可执行，然后停止 `mq_ui`、`mq_player` 和原厂相关后台服务。木鱼通过 `"power_manage": "y"` 启用充电托管，支持该字段的固件会等待 `mq_player --app-power` 就绪，再启动应用。木鱼自己管理音频，省略 `audio_mode` 的应用则由 `mq_player --run-third-party-audio-app` 配置并持有 DAC。脚本继续喂硬件看门狗。充电保护、关闭托管和串口检查方式见[第三方应用充电](disc_hardware_sdk.md#第三方应用充电)。
-4. 应用正常退出、异常退出或无法启动时，`fiio_init.sh` 回收电源服务，再启动 `mq_ui` 和 `mq_player` 恢复原厂界面。
+3. 支持会话托管的固件通过 `mq_player --app` 启动木鱼。清单中的 `"power_manage": "y"` 启用充电托管，`"long_press_exit": "y"` 启用约 3 秒长按电源键返回，`"audio_mode": "self"` 由木鱼自行管理音频。配置和串口检查见[第三方应用充电](disc_hardware_sdk.md#第三方应用充电)。
+4. 点击 `Exit`、长按电源键约 3 秒或应用异常退出后，固件恢复原厂界面。已安装的木鱼可重新安装同一路径的 `app.json` 来更新设置。
 
 主界面为每个已安装应用显示单独入口，安装记录在重启后保留。进入「设置 → 应用管理」，点击应用并确认即可卸载，TF 卡上的文件会保留。旧版安装记录仍可使用，重新安装新版 `app.json` 可更新名称、图标和音频模式。
 

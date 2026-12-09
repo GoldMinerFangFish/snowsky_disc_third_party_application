@@ -8,7 +8,7 @@
 
 1. 记录设备节点、参数编码和硬件生命周期，发布 C 头文件与可独立构建的动态库源码。
 2. 接入木鱼示例并在设备上验证音频、音量、采样率、亮度和按键。验收包含多次进入退出和原厂播放恢复。
-3. 增加启动器对自管硬件应用的支持。原厂播放进程退出后，自管应用直接持有 DAC。现有应用继续由 `mq_player --run-third-party-audio-app` 持有 DAC。自管应用退出后由 `fiio_init.sh` 恢复原厂进程。
+3. 增加启动器对自管硬件应用的支持。原厂播放进程退出后，自管应用直接持有 DAC，托管音频的应用由 `mq_player --app` 配置并持有 DAC。应用退出后，`fiio_init.sh` 恢复原厂进程。
 
 当前源码包含 SDK 初版，木鱼已接入音量控制，启动器已支持自管音频。正式对外发布时需确认源码许可和支持的固件版本。
 
@@ -33,11 +33,11 @@ DAC 设备为 `/dev/cs43131` 与 `/dev/cs43131c`。`ioctl` 的类型为 `'M'`，
 
 ## 第三方应用充电
 
-在支持 `power_manage` 的 DISC 固件上，省略该字段或填 `"y"` 时，固件在应用会话期间运行 `mq_player --app-power`。服务将 USB-C 切为受电角色，检测 USB 插拔并按原厂保存的充电保护设置启停充电。开启保护时，电量达到 80% 停充，低于 80% 且接入 USB 电源时恢复充电。应用可读取电池数据用于显示。
+省略 `power_manage` 或填 `"y"` 时，`mq_player --app` 将 USB-C 切为受电角色，检测 USB 插拔并按原厂保存的充电保护设置启停充电。开启保护时，电量达到 80% 停充，低于 80% 且接入 USB 电源时恢复充电。应用可读取电池数据用于显示。
 
-在 `app.json` 中填写 `"power_manage": "n"` 时，固件跳过充电服务，由应用自行管理充电和 USB 供电角色。该字段仅接受小写字符串 `"y"` 或 `"n"`，与 `audio_mode` 独立。修改已安装应用的清单后，重新安装同一路径的 `app.json` 即可生效。
+在 `app.json` 中填写 `"power_manage": "n"` 时，由应用自行管理充电和 USB 供电角色。省略 `long_press_exit` 或填 `"y"` 时，长按电源键约 3 秒返回原厂界面。填 `"n"` 可关闭该手势。两个字段都接受小写字符串 `"y"` 和 `"n"`，并独立于 `audio_mode`。启用长按返回时，应用应共享实体按键设备。修改已安装应用的清单后，重新安装同一路径的 `app.json` 即可生效。
 
-在设备串口执行 `ps w | grep '[m]q_player.*--app-power'` 可查看服务进程。`/run/fiio-apps/power-ready` 显示 `ready` 时，服务已完成首次检查。包含 CW2217 换算修正的固件以 µA 返回 `current_now`，正值表示净充电，负值表示净放电。旧固件可能把非零电流截断为 `0`。
+在设备串口执行 `ps w | grep '[m]q_player.*--app '` 可查看会话进程。包含 CW2217 换算修正的固件以 µA 返回 `current_now`，正值表示净充电，负值表示净放电。旧固件可能把非零电流截断为 `0`。
 
 ## 会话约定
 
@@ -115,7 +115,7 @@ int run_audio(void)
 
 ### Wi-Fi 流媒体和蓝牙
 
-现有第三方启动流程会停止正常模式的 `mq_player`，并结束 `wpa_supplicant`、`udhcpc`、`bluetoothd` 和 `bluealsa` 等进程。第三方入口目前没有提供这些服务的交接或控制接口。`--run-third-party-audio-app` 入口仅配置并持有 DAC。
+现有第三方启动流程会停止正常模式的 `mq_player`，并结束 `wpa_supplicant`、`udhcpc`、`bluetoothd` 和 `bluealsa` 等进程。第三方入口目前没有提供这些服务的交接或控制接口。
 
 蓝牙发射不需要等待新的播放服务：应用可以自己启动固件的 `bluetoothd` 和 `bluealsa --profile=a2dp-source`，用 `bluetoothctl` 扫描、配对和连接，再通过固件自带的 alsa-lib 打开 BlueALSA PCM 写音频：
 

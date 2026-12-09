@@ -8,7 +8,7 @@ A third-party app can link `libdisc_hw.so.1`, or follow this document and drive 
 
 1. Record the device nodes, parameter encodings and hardware lifecycle, and publish the C header plus a shared library that can be built on its own.
 2. Integrate the wooden fish example and validate audio, volume, sample rate, brightness and keys on device. Acceptance covers repeated enter and exit, and restoring stock playback.
-3. Add launcher support for apps that manage hardware themselves. Once the stock player exits, such an app holds the DAC directly. Existing apps keep going through `mq_player --run-third-party-audio-app`. After a self-managed app exits, `fiio_init.sh` restores the stock processes.
+3. Add launcher support for apps that manage hardware themselves. Once the stock player exits, self-managed apps hold the DAC directly. For firmware-managed audio, `mq_player --app` configures and holds the DAC. After the app exits, `fiio_init.sh` restores the stock processes.
 
 The current source contains the first SDK version: the wooden fish already drives volume and the launcher already supports self-managed audio. Source licensing and the supported firmware versions still need confirming before a public release.
 
@@ -33,11 +33,11 @@ The DAC devices are `/dev/cs43131` and `/dev/cs43131c`. `ioctl` type is `'M'`, a
 
 ## Charging during third-party apps
 
-DISC firmware that supports `power_manage` runs `mq_player --app-power` for the app session when the field is omitted or set to `"y"`. The service sets USB-C to the sink role, detects USB power and applies the saved stock charging protection setting. With protection enabled, charging stops at 80% and resumes below 80% when USB power is present. Apps can read battery data for display.
+When `power_manage` is omitted or set to `"y"`, `mq_player --app` sets USB-C to the sink role, detects USB power and applies the saved stock charging protection setting. With protection enabled, charging stops at 80% and resumes below 80% when USB power is present. Apps can read battery data for display.
 
-Set `"power_manage": "n"` in `app.json` to skip the charging service and let the app manage charging and the USB power role. The field accepts only the lowercase strings `"y"` and `"n"` and is independent of `audio_mode`. After editing an installed app's manifest, reinstall it from the same `app.json` path to apply the change.
+Set `"power_manage": "n"` in `app.json` to let the app manage charging and the USB power role. When `long_press_exit` is omitted or set to `"y"`, holding the power button for about three seconds returns to the stock interface. Set it to `"n"` to disable the gesture. Both fields accept the lowercase strings `"y"` and `"n"` and are independent of `audio_mode`. Apps that enable the gesture should share the hardware key device. After editing an installed app's manifest, reinstall it from the same `app.json` path.
 
-Run `ps w | grep '[m]q_player.*--app-power'` in the device's serial console to find the service. When `/run/fiio-apps/power-ready` reads `ready`, the service has completed its first check. Firmware with the CW2217 conversion fix reports `current_now` in µA. Positive values indicate net charging and negative values indicate net discharging. Older firmware may truncate nonzero current to `0`.
+Run `ps w | grep '[m]q_player.*--app '` in the device's serial console to find the app session process. Firmware with the CW2217 conversion fix reports `current_now` in µA. Positive values indicate net charging and negative values indicate net discharging. Older firmware may truncate nonzero current to `0`.
 
 ## Session rules
 
@@ -115,7 +115,7 @@ The wooden fish's `Music` page demonstrates browsing WAV, FLAC and MP3 files, pl
 
 ### Wi-Fi streaming and Bluetooth
 
-The current third-party launch flow stops `mq_player` in normal mode and terminates `wpa_supplicant`, `udhcpc`, `bluetoothd`, `bluealsa` and similar processes. The third-party entry points do not yet hand these services over or expose control over them. The `--run-third-party-audio-app` entry only configures and holds the DAC.
+The current third-party launch flow stops `mq_player` in normal mode and terminates `wpa_supplicant`, `udhcpc`, `bluetoothd`, `bluealsa` and similar processes. The third-party entry points do not yet hand these services over or expose control over them.
 
 Bluetooth transmit does not need a new playback service: the app can start the firmware's `bluetoothd` and `bluealsa --profile=a2dp-source` itself, scan, pair and connect with `bluetoothctl`, then write audio to the BlueALSA PCM through the firmware's alsa-lib:
 

@@ -4,5 +4,6 @@
     "icon": "icon.png",
     "executable": "wooden_fish",
     "audio_mode": "self",
-    "power_manage": "y"
+    "power_manage": "y",
+    "long_press_exit": "y"
 }
