@@ -113,6 +113,7 @@ TF 卡根目录/
 └── apps/
     └── wooden_fish/
         ├── app.json
+        ├── disc-demo.sh
         ├── icon.png
         ├── libdisc_hw.so.1
         └── wooden_fish
