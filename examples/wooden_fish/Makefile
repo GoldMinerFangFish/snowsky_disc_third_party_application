@@ -38,8 +38,8 @@ LDFLAGS += -no-pie -Wl,--dynamic-linker=$(DYNAMIC_LINKER)
 TARGET := build/wooden_fish
 PACKAGE_DIR := build/tfcard/apps/wooden_fish
 OBJECTS := build/main.o build/app.o build/ui.o build/knock_ui.o build/settings_ui.o \
-           build/music_ui.o build/key_input.o build/status_bar.o build/radio_ui.o \
-           build/audio.o build/music.o build/fbdev.o build/evdev.o
+           build/music_ui.o build/key_input.o build/screen_control.o build/status_bar.o \
+           build/radio_ui.o build/audio.o build/music.o build/fbdev.o build/evdev.o
 
 DISC_HW_LIB := $(DISC_HW)/lib/libdisc_hw.so.1
 TINYALSA_LIB := $(TINYALSA)/lib/libtinyalsa.so

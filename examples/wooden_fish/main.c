@@ -4,6 +4,7 @@
 #include "music.h"
 #include "music_ui.h"
 #include "radio_ui.h"
+#include "screen_control.h"
 #include "status_bar.h"
 #include "ui.h"
 #include "disc_hw.h"
@@ -184,6 +185,7 @@ static int run_ui(const char *touch_path)
         }
     }
     key_input_open();
+    screen_control_init();
     uint32_t previous = monotonic_ms();
     while (!app_exiting() && fbdev_is_ready()) {
         uint32_t now = monotonic_ms();
@@ -199,12 +201,15 @@ static int run_ui(const char *touch_path)
         status_bar_update();
         radio_ui_poll();
         music_ui_poll();
-        lv_timer_handler();
+        // 熄屏时不再刷新界面，回到亮屏后由第一帧补齐。
+        if (!screen_control_is_off())
+            lv_timer_handler();
         usleep(5000);
     }
     result = fbdev_is_ready() ? 0 : -1;
 
 cleanup:
+    screen_control_wake();
     radio_ui_close();
     if (audio_starting)
         finish_audio_startup(&startup);

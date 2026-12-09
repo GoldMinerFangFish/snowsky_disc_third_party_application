@@ -7,6 +7,7 @@
 
 #include "app.h"
 #include "disc_hw.h"
+#include "screen_control.h"
 #include "settings_ui.h"
 #include "ui.h"
 
@@ -67,7 +68,9 @@ void key_input_poll(void)
                 break;
             }
             disc_hw_key key = disc_hw_key_from_code(code);
-            if (value == 1 && key == DISC_HW_KEY_VOLUME_UP)
+            if (value == 1 && key == DISC_HW_KEY_POWER)
+                screen_control_toggle();
+            else if (value == 1 && key == DISC_HW_KEY_VOLUME_UP)
                 adjust_volume(1);
             else if (value == 1 && key == DISC_HW_KEY_VOLUME_DOWN)
                 adjust_volume(-1);
