@@ -26,7 +26,7 @@ CPPFLAGS += -I$(FREETYPE)/include/freetype2
 CPPFLAGS += -I$(LV_DRIVERS) -I$(LV_DRIVERS)/display -I$(LV_DRIVERS)/indev
 CPPFLAGS += -I$(TINYALSA)/include/tinyalsa
 CPPFLAGS += -I$(DISC_HW)/include -I$(FIIO_DECODER)/include
-CPPFLAGS += -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
+CPPFLAGS += -D_GNU_SOURCE -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 CPPFLAGS += -DMAKE_SCREEN_RESOLUTION=2 -DMAKE_FBIO_WAITFORVSYNC -DLV_MAKE_BY_MIPS
 CFLAGS += -O2 -Wall -Wextra -Werror -pthread -MMD -MP
 LDLIBS += -pthread -lm -ldl
@@ -37,7 +37,9 @@ LDFLAGS += -no-pie -Wl,--dynamic-linker=$(DYNAMIC_LINKER)
 
 TARGET := build/wooden_fish
 PACKAGE_DIR := build/tfcard/apps/wooden_fish
-OBJECTS := build/main.o build/audio.o build/music.o build/fbdev.o build/evdev.o
+OBJECTS := build/main.o build/app.o build/ui.o build/knock_ui.o build/settings_ui.o \
+           build/music_ui.o build/key_input.o build/status_bar.o build/radio_ui.o \
+           build/audio.o build/music.o build/fbdev.o build/evdev.o
 
 DISC_HW_LIB := $(DISC_HW)/lib/libdisc_hw.so.1
 TINYALSA_LIB := $(TINYALSA)/lib/libtinyalsa.so
