@@ -1,0 +1,26 @@
+SNOWSKY DISC third-party app SDK
+
+Scope of the MIT license in LICENSE
+-----------------------------------
+
+The MIT license covers this repository's own source, documentation and other
+files, including:
+
+  examples/
+  include/disc_hw.h
+  third_party/fiio_decoder/include/fiio_decoder.h
+  apps/
+  docs/
+  DISC-specific changes in third_party/lvgl/
+
+Third-party components keep their own licenses, listed in README.md and
+README.en.md, and in the LICENSE or NOTICE files under third_party/.
+
+libdisc_hw.so.1
+---------------
+
+lib/libdisc_hw.so.1 and the copy in apps/wooden_fish/libdisc_hw.so.1 are
+delivered as binaries and are not covered by the MIT license. They may be
+redistributed unmodified together with an app for SNOWSKY DISC. The library
+is provided "as is", without warranty of any kind, and its source is not
+provided.

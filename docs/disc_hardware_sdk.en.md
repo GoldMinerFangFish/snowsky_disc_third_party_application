@@ -10,7 +10,7 @@ A third-party app can link `libdisc_hw.so.1`, or follow this document and drive 
 2. Integrate the wooden fish example and validate audio, volume, sample rate, brightness and keys on device. Acceptance covers repeated enter and exit, and restoring stock playback.
 3. Add launcher support for apps that manage hardware themselves. Once the stock player exits, self-managed apps hold the DAC directly. For firmware-managed audio, `mq_player --app` configures and holds the DAC. After the app exits, `fiio_init.sh` restores the stock processes.
 
-The current source contains the first SDK version: the wooden fish already drives volume and the launcher already supports self-managed audio. Source licensing and the supported firmware versions still need confirming before a public release.
+The current source contains the first SDK version: the wooden fish already drives volume and the launcher already supports self-managed audio. The supported firmware versions still need confirming before a public release.
 
 ## Interfaces and devices
 
@@ -150,7 +150,7 @@ In service mode the stock engine owns the playback route and the DAC. Switching 
 - `third_party/`: lv_drivers, tinyalsa and decoder headers needed by the example build.
 - `docs/`: this document and the example notes.
 
-Component licenses are in the LICENSE and NOTICE files under each `third_party` directory; GCC, binutils and glibc inside `toolchain/` are distributed under their own GPL/LGPL terms. FreeType is used under the FTL, and `libdisc_hw.so.1` is delivered as a binary.
+Component licenses are in the LICENSE and NOTICE files under each `third_party` directory; the repository's own parts are under the MIT license, see `LICENSE` and `NOTICE` at the repository root. GCC, binutils and glibc inside `toolchain/` are distributed under their own GPL/LGPL terms. FreeType is used under the FTL, and `libdisc_hw.so.1` is delivered as a binary.
 
 The toolchain ships in `toolchain/`, unpack and use, targeting MIPS32 rel2, little endian, hard float. To swap in your own toolchain or point at different dependency paths, override them on the command line:
 

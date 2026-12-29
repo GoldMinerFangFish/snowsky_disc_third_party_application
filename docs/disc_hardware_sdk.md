@@ -10,7 +10,7 @@
 2. 接入木鱼示例并在设备上验证音频、音量、采样率、亮度和按键。验收包含多次进入退出和原厂播放恢复。
 3. 增加启动器对自管硬件应用的支持。原厂播放进程退出后，自管应用直接持有 DAC，托管音频的应用由 `mq_player --app` 配置并持有 DAC。应用退出后，`fiio_init.sh` 恢复原厂进程。
 
-当前源码包含 SDK 初版，木鱼已接入音量控制，启动器已支持自管音频。正式对外发布时需确认源码许可和支持的固件版本。
+当前源码包含 SDK 初版，木鱼已接入音量控制，启动器已支持自管音频。正式对外发布时需确认支持的固件版本。
 
 ## 接口与设备
 
@@ -150,7 +150,7 @@ snd_pcm_open(&pcm, "bluealsa:SRV=org.bluealsa,DEV=<address>,PROFILE=a2dp",
 - `third_party/`：示例构建所需的 lv_drivers、tinyalsa 与解码库头文件。
 - `docs/`：本文件与示例说明。
 
-各组件许可见 `third_party` 下各目录的 LICENSE、NOTICE 文件，`toolchain/` 内的 GCC、binutils 与 glibc 按各自 GPL/LGPL 条款分发。FreeType 按 FTL 使用，`libdisc_hw.so.1` 为二进制交付。
+各组件许可见 `third_party` 下各目录的 LICENSE、NOTICE 文件，仓库自有部分采用 MIT 许可，见根目录 `LICENSE` 与 `NOTICE`；`toolchain/` 内的 GCC、binutils 与 glibc 按各自 GPL/LGPL 条款分发。FreeType 按 FTL 使用，`libdisc_hw.so.1` 为二进制交付。
 
 工具链随包提供在 `toolchain/`，解压即用，目标为 MIPS32 rel2、小端、硬浮点。要换成自己的工具链，或调整依赖路径，同样在命令行覆盖：
 

@@ -132,8 +132,12 @@ make
 
 ## 许可
 
+本仓库自有部分，包括 `examples/`、`include/disc_hw.h`、`third_party/fiio_decoder/include/fiio_decoder.h`、`apps/`、`docs/` 以及 `third_party/lvgl` 中的 DISC 本地修改，采用 MIT 许可，全文见 `LICENSE`，适用范围见 `NOTICE`。
+
 | 组件 | 许可 | 位置 |
 | --- | --- | --- |
+| 本项目自有部分 | MIT | `LICENSE`、`NOTICE` |
+| `libdisc_hw.so.1` | 可随 SNOWSKY DISC 应用原样再分发 | `NOTICE` |
 | LVGL | MIT | `third_party/lvgl/LICENSE` |
 | lv_drivers | MIT | `third_party/lv_drivers/LICENSE` |
 | FreeType | FTL 或 GPLv2 | `third_party/freetype/LICENSE.TXT`、`FTL.TXT` |
@@ -141,7 +145,7 @@ make
 | GCC、binutils | GPLv3 / LGPLv3 | `toolchain/` |
 | glibc | LGPLv2.1 | `toolchain/usr/mipsel-linux-gnu/lib` |
 
-FreeType 按 FTL 使用，可静态链接到闭源应用，分发时需保留版权声明；如改用 GPLv2 分支，则需遵守 GPL 的传染性要求。`libdisc_hw.so.1` 为二进制交付，接口见头文件，不提供源码。
+FreeType 按 FTL 使用，可静态链接到闭源应用，分发时需保留版权声明；如改用 GPLv2 分支，则需遵守 GPL 的传染性要求。`libdisc_hw.so.1` 为二进制交付，接口见头文件，不提供源码；允许随 SNOWSKY DISC 的应用原样再分发，按现状提供、不附带任何担保。
 
 `toolchain/` 里的 GCC、binutils 和 glibc 取自 Debian buster 的交叉包（`gcc-mipsel-linux-gnu`、`binutils-mipsel-linux-gnu`、`libc6-mipsel-cross`），按各自条款分发，对应源码可在 Debian 源里按包名取到。
 

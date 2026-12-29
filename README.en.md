@@ -132,8 +132,12 @@ Rebuilding dependencies needs `cmake` on the host; skip this section if you only
 
 ## Licenses
 
+The repository's own parts, including `examples/`, `include/disc_hw.h`, `third_party/fiio_decoder/include/fiio_decoder.h`, `apps/`, `docs/` and DISC's local changes in `third_party/lvgl`, are under the MIT license. The full text is in `LICENSE` and the scope is described in `NOTICE`.
+
 | Component | License | Location |
 | --- | --- | --- |
+| Project's own parts | MIT | `LICENSE`, `NOTICE` |
+| `libdisc_hw.so.1` | May be redistributed unmodified with SNOWSKY DISC apps | `NOTICE` |
 | LVGL | MIT | `third_party/lvgl/LICENSE` |
 | lv_drivers | MIT | `third_party/lv_drivers/LICENSE` |
 | FreeType | FTL or GPLv2 | `third_party/freetype/LICENSE.TXT`, `FTL.TXT` |
@@ -141,7 +145,7 @@ Rebuilding dependencies needs `cmake` on the host; skip this section if you only
 | GCC, binutils | GPLv3 / LGPLv3 | `toolchain/` |
 | glibc | LGPLv2.1 | `toolchain/usr/mipsel-linux-gnu/lib` |
 
-FreeType is used under the FTL, which permits static linking into closed-source apps as long as the copyright notice is kept; taking the GPLv2 branch instead brings the GPL's copyleft obligations. `libdisc_hw.so.1` is delivered as a binary, the header documents the interface, source is not provided.
+FreeType is used under the FTL, which permits static linking into closed-source apps as long as the copyright notice is kept; taking the GPLv2 branch instead brings the GPL's copyleft obligations. `libdisc_hw.so.1` is delivered as a binary, the header documents the interface, source is not provided; it may be redistributed unmodified with SNOWSKY DISC apps and comes as is, without warranty of any kind.
 
 GCC, binutils and glibc in `toolchain/` come from Debian buster cross packages (`gcc-mipsel-linux-gnu`, `binutils-mipsel-linux-gnu`, `libc6-mipsel-cross`) and are distributed under their own terms; matching sources can be fetched from the Debian archive by package name.
 
