@@ -294,9 +294,9 @@ bluetooth_disconnect() {
 }
 
 case "$1" in wifi|bluetooth) ;; *) exit 2 ;; esac
-# 支持充电托管的固件会在应用运行期间常驻 mq_player --app-power，
-# 只有真正的原厂播放进程才需要拦截。
-if ps w | awk '/[m]q_player/ && !/--app-power/ { found = 1 } END { exit !found }'; then
+# Accept both session manager modes. Keep blocking normal playback.
+# Match complete arguments, including when the mode is last in ps output.
+if ps w | awk '/[m]q_player/ && !/[ \t]--app(-power)?([ \t]|$)/ { found = 1 } END { exit !found }'; then
     fail 'Launch Wooden Fish from the DISC app menu.'
 fi
 export LC_ALL=C
